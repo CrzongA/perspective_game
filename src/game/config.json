@@ -52,7 +52,8 @@
     "fallTerminalSpeed": 10,
     "fallHorizontalDrag": 2.5,
     "dropAboveCamera": 5,
-    "revealTime": 3
+    "revealTime": 3,
+    "levelFadeTime": 1.5
   },
   "subtitles": {
     "fadeTime": 1,

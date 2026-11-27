@@ -15,7 +15,7 @@ Head tracking loads the MediaPipe BlazeFace model from `storage.googleapis.com` 
 
 ## Levels
 
-Levels play in order; scoring advances to the next level `game.respawnDelay` seconds after the ball touches the hole floor (the last level respawns the ball instead). `?level=N` (1-based) starts at level N.
+Levels play in order; scoring advances to the next level `game.respawnDelay` seconds after the ball touches the hole floor (the last level respawns the ball instead). `?level=N` (1-based) starts at level N. Each level change (including the debug panel's level selector) fades the screen to white over `game.levelFadeTime`, switches level, then fades back in over the same time.
 
 | # | Platform | Controls | Subtitles |
 |---|---|---|---|
@@ -103,6 +103,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `fallHorizontalDrag` | Exponential damping of a fallen ball's horizontal velocity (1/s). |
 | | `dropAboveCamera` | Height above the camera from which a replacement ball is dropped. |
 | | `revealTime` | Fade-in time of a revealed ball or hole (s). |
+| | `levelFadeTime` | Duration of each half of the white fade between levels (s). |
 | subtitles | `fadeTime` | Fade-in and fade-out time of each line (s). |
 | | `gap` | Pause after a line fades out before the next starts (s). |
 
@@ -110,7 +111,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 
 | File | Contents |
 |---|---|
-| `src/App.jsx` | Level sequence; `?level=N` start. |
+| `src/App.jsx` | Level sequence, white fade between levels, `?level=N` start. |
 | `src/game/Game.jsx` | React component; mounts the engine for `level` and `onComplete` props. |
 | `src/game/engine.js` | `startGame(container, level, { onComplete? })` → disposer. Scene, control scheme, tilt vector, orthographic camera rig, slope and key forces, fixed-step loop (120 Hz), respawn, subtitle events. `onComplete()` fires once after scoring; without it the ball respawns. |
 | `src/game/subtitles.js` | `createSubtitles(container, { onCue })` → `{ play(lines), update(dt), dispose() }`. |
