@@ -7,22 +7,29 @@ const T = config.terrain;
  * Ball simulation on a floating platform (top at y = 0): slope force while supported,
  * free fall with sphere-vs-slab collisions off the edges, and a cylindrical goal hole
  * (rim, wall and floor at y = -holeDepth).
- * `state.sunk` is 'goal' once the ball touches the hole floor, 'fell' after falling past the ground, else null.
+ * `state.sunk` is 'goal' once the ball touches the hole floor, 'fell' once its fall-off shrink completes, else null.
+ * `state.fallTime` counts seconds since the ball dropped fully below the platform outside the hole (null before);
+ * `state.scale` (1 → 0 over `game.fallShrinkTime`) is the render scale for that fall.
  */
 export function createBall(grid) {
   const state = {
     pos: { x: 0, y: 0, z: 0 },
     vel: { x: 0, y: 0, z: 0 },
     sunk: null,
+    fallTime: null,
+    scale: 1,
   };
   const holeCell = grid.cellAt(grid.hole.x, grid.hole.z);
 
-  const reset = () => {
+  /** Places the ball at rest above the start cell, with its center at height `y` (default: resting on the platform). */
+  const reset = (y = P.ballRadius) => {
     state.pos.x = grid.start.x;
-    state.pos.y = P.ballRadius;
+    state.pos.y = y;
     state.pos.z = grid.start.z;
     state.vel.x = state.vel.y = state.vel.z = 0;
     state.sunk = null;
+    state.fallTime = null;
+    state.scale = 1;
   };
 
   /** Horizontal distance from the ball center to the hole axis. */
@@ -34,7 +41,13 @@ export function createBall(grid) {
   };
 
   const isSupported = () =>
-    overSolidTop() && state.pos.y > P.ballRadius * 0.5 && state.pos.y <= P.ballRadius + 1e-4;
+    overSolidTop() &&
+    state.vel.y <= 0 &&
+    state.pos.y > P.ballRadius * 0.5 &&
+    state.pos.y <= P.ballRadius + 1e-4;
+
+  /** Bounce speed below which a landing comes to rest. */
+  const LANDING_REST_SPEED = 2;
 
   /** Moves the ball by `depth` along unit normal n and reflects the inward velocity. */
   const resolve = (nx, ny, nz, depth) => {
@@ -134,10 +147,17 @@ export function createBall(grid) {
 
   const stepFree = (dt) => {
     const { pos, vel } = state;
+    const prevY = pos.y;
     vel.y -= P.gravity * dt;
     pos.x += vel.x * dt;
     pos.y += vel.y * dt;
     pos.z += vel.z * dt;
+
+    if (prevY >= P.ballRadius && pos.y < P.ballRadius && overSolidTop()) {
+      pos.y = P.ballRadius;
+      vel.y = vel.y < -LANDING_REST_SPEED ? -vel.y * P.restitution : 0;
+    }
+
     collideSlab();
     collideHole(dt);
 
@@ -146,7 +166,23 @@ export function createBall(grid) {
       vel.y = 0;
     }
 
-    if (pos.y < -T.groundDepth - P.ballRadius * 2) state.sunk = 'fell';
+    if (state.fallTime === null && pos.y + P.ballRadius < -T.slabThickness && holeOffset() >= P.holeRadius) {
+      state.fallTime = 0;
+    }
+    if (state.fallTime !== null) stepFallingOff(dt);
+  };
+
+  /** Damps horizontal velocity, caps the fall speed and shrinks the ball toward zero over `fallShrinkTime`. */
+  const stepFallingOff = (dt) => {
+    const G = config.game;
+    const damp = Math.exp(-G.fallHorizontalDrag * dt);
+    state.vel.x *= damp;
+    state.vel.z *= damp;
+    state.vel.y = Math.max(state.vel.y, -G.fallTerminalSpeed);
+    state.fallTime += dt;
+    const t = G.fallShrinkTime > 0 ? Math.min(1, state.fallTime / G.fallShrinkTime) : 1;
+    state.scale = (1 - t) * (1 - t);
+    if (t >= 1) state.sunk = 'fell';
   };
 
   reset();

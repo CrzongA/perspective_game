@@ -1,12 +1,12 @@
 {
   "physics": {
     "gravity": 30,
-    "rollingFriction": 0.06,
+    "rollingFriction": 0.025,
     "linearDrag": 0.45,
     "restitution": 0.35,
     "ballRadius": 0.5,
     "holeRadius": 0.78,
-    "holeDepth": 0.8
+    "holeDepth": 1.35
   },
   "control": {
     "tiltForce": 1,
@@ -17,35 +17,39 @@
   },
   "terrain": {
     "groundDepth": 4,
-    "slabThickness": 0.6,
-    "texture": "dots",
-    "plainColor": "#c8c8c8",
+    "slabThickness": 1.4,
+    "texture": "plain",
+    "plainColor": "#f5f5f5",
     "dotSpacing": 1.11,
     "dotRadius": 0.06
   },
   "camera": {
-    "maxTiltDeg": 34,
+    "maxTiltDeg": 15,
     "viewMargin": 1.12,
     "pivotDepth": 0.5
   },
   "head": {
-    "gain": 3.2,
+    "gain": 2.1,
     "neutralX": 0.5,
     "neutralY": 0.45,
     "smoothing": 10,
-    "invertX": true,
-    "invertY": true
+    "invertX": false,
+    "invertY": false
   },
   "lighting": {
-    "ambient": 1.4,
-    "sun": 1.6,
-    "sunAzimuthDeg": 236,
-    "sunElevationDeg": 54,
+    "ambient": 1.3,
+    "sun": 1.8,
+    "sunAzimuthDeg": 209,
+    "sunElevationDeg": 83,
     "shadows": true,
-    "shadowOpacity": 0.5,
-    "shadowRadius": 3
+    "shadowOpacity": 0.25,
+    "shadowRadius": 3.8
   },
   "game": {
-    "respawnDelay": 0.6
+    "respawnDelay": 0.6,
+    "fallShrinkTime": 4,
+    "fallTerminalSpeed": 10,
+    "fallHorizontalDrag": 2.5,
+    "dropAboveCamera": 5
   }
 }

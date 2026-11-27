@@ -22,7 +22,9 @@ A single tilt vector (unit disc) drives both the camera and the ball:
 
 The camera tilts up to `camera.maxTiltDeg` per axis. The ball, while on the platform, accelerates at `gravity · sin(tilt angle − deadZone) · tiltForce` away from the camera's horizontal offset (toward it with `control.invertForce`), as if the world were tilted so the camera looks straight down.
 
-The goal hole is a cylindrical cutout in the platform (`holeRadius`, `holeDepth`) with a white floor. The ball tips over its rim, collides with its wall, and scores on touching the floor; a fast ball can roll over it. The ball respawns at the start `respawnDelay` seconds after scoring or after falling past the ground plane.
+The goal hole is a cylindrical cutout in the platform (`holeRadius`, `holeDepth`) with a white floor. The ball tips over its rim, collides with its wall, and scores on touching the floor; a fast ball can roll over it. Once the ball is entirely below the platform (outside the hole), its horizontal velocity decays at `game.fallHorizontalDrag`, its fall speed is capped at `game.fallTerminalSpeed`, and it shrinks to nothing over `game.fallShrinkTime`. The ground plane is a backdrop drawn without depth writes, so it never hides the falling ball.
+
+When the controlled ball falls below `terrain.groundDepth` (or finishes shrinking first), a new ball is dropped onto the start cell from `game.dropAboveCamera` above the camera and takes control immediately; it lands with `physics.restitution` bounces. The fallen ball keeps falling and shrinking until its shrink completes, then is removed. After scoring, the ball respawns resting on the start cell `respawnDelay` seconds after touching the hole floor.
 
 ## Shadows
 
@@ -75,7 +77,11 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `shadows` | Enables sun shadows. |
 | | `shadowOpacity` | Shadow darkness on the `dots` texture, 0–1. |
 | | `shadowRadius` | Shadow edge blur (PCF radius). |
-| game | `respawnDelay` | Seconds after sinking or falling before respawn. |
+| game | `respawnDelay` | Seconds after scoring before respawn. |
+| | `fallShrinkTime` | Seconds for a fallen ball to shrink to nothing. |
+| | `fallTerminalSpeed` | Maximum fall speed of a fallen ball. |
+| | `fallHorizontalDrag` | Exponential damping of a fallen ball's horizontal velocity (1/s). |
+| | `dropAboveCamera` | Height above the camera from which a replacement ball is dropped. |
 
 ## Structure
 
@@ -88,7 +94,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | `src/game/debugGui.js` | lil-gui debug panel. |
 | `src/game/levels.js` | Level definitions and `parseLevel(level)`. |
 | `src/game/terrain.js` | Floating platform and ground plane geometry; world-space dot shader. |
-| `src/game/physics.js` | `createBall(grid)` → `{ state, reset(), step(dt, accel) }`. Slope acceleration, friction, sphere-vs-platform collisions, free fall, hole rim/wall/floor collisions. `state.sunk` is `'goal'`, `'fell'` or `null`. |
+| `src/game/physics.js` | `createBall(grid)` → `{ state, reset(y?), step(dt, accel) }`; `reset(y)` places the ball at rest above the start cell at height `y`. Slope acceleration, friction, sphere-vs-platform collisions, free fall, hole rim/wall/floor collisions. `state.sunk` is `'goal'`, `'fell'` or `null`. |
 | `src/game/input.js` | `createInput(sources)` and the keyboard source. |
 | `src/game/headTracker.js` | `createHeadTracker()` → `{ offset: {x, y}, face, update(dt), dispose() }`, offsets in [-1, 1]. |
 

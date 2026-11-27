@@ -11,6 +11,7 @@ const FIXED_DT = 1 / 120;
 const CAMERA_DISTANCE = 60;
 const SUN_DISTANCE = 40;
 const SHADOW_MAP_SIZE = 2048;
+const NO_ACCEL = Object.freeze({ x: 0, z: 0 });
 
 /** Creates and runs the game inside `container`. Returns a disposer. */
 export function startGame(container, level) {
@@ -54,8 +55,14 @@ export function startGame(container, level) {
   scene.add(platform);
   const platformOverlay = addShadowOverlay(platform);
 
-  // Backdrop: neither casts nor receives shadows.
-  const ground = new THREE.Mesh(buildGroundGeometry(config.terrain), terrainMaterials.dots);
+  // Backdrop: drawn first without depth writes, so it never occludes; no shadows.
+  const groundMaterials = {
+    dots: track(createDotMaterial({ spacing: config.terrain.dotSpacing, radius: config.terrain.dotRadius })),
+    plain: track(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })),
+  };
+  for (const m of Object.values(groundMaterials)) m.depthWrite = false;
+  const ground = new THREE.Mesh(buildGroundGeometry(config.terrain), groundMaterials.dots);
+  ground.renderOrder = -1;
   scene.add(ground);
 
   const rebuildTerrain = () => {
@@ -87,9 +94,6 @@ export function startGame(container, level) {
 
   const ballGeometry = track(new THREE.SphereGeometry(1, 48, 32));
   const ballMaterial = track(new THREE.MeshLambertMaterial({ color: 0xffffff }));
-  const ballMesh = new THREE.Mesh(ballGeometry, ballMaterial);
-  ballMesh.castShadow = true;
-  scene.add(ballMesh);
 
   const ambient = new THREE.AmbientLight(0xffffff);
   scene.add(ambient);
@@ -171,12 +175,14 @@ export function startGame(container, level) {
     const L = config.lighting;
     const P = config.physics;
 
-    terrainMaterials.dots.uniforms.uSpacing.value = T.dotSpacing;
-    terrainMaterials.dots.uniforms.uRadius.value = T.dotRadius;
-    terrainMaterials.plain.color.set(T.plainColor);
+    for (const set of [terrainMaterials, groundMaterials]) {
+      set.dots.uniforms.uSpacing.value = T.dotSpacing;
+      set.dots.uniforms.uRadius.value = T.dotRadius;
+      set.plain.color.set(T.plainColor);
+    }
+    ground.material = groundMaterials[T.texture] ?? groundMaterials.dots;
     const material = terrainMaterials[T.texture] ?? terrainMaterials.dots;
     platform.material = material;
-    ground.material = material;
     holeWall.material = material;
 
     const dots = material === terrainMaterials.dots;
@@ -187,7 +193,12 @@ export function startGame(container, level) {
     holeWall.position.y = -P.holeDepth / 2;
     holeFloor.scale.set(P.holeRadius, 1, P.holeRadius);
     holeFloor.position.y = -P.holeDepth;
-    ballMesh.scale.setScalar(P.ballRadius);
+    for (const b of balls) {
+      const { pos, scale } = b.sim.state;
+      b.mesh.position.set(pos.x, pos.y, pos.z);
+      b.mesh.scale.setScalar(P.ballRadius * scale);
+      b.mesh.visible = scale > 0;
+    }
 
     const az = THREE.MathUtils.degToRad(L.sunAzimuthDeg);
     const el = THREE.MathUtils.degToRad(L.sunElevationDeg);
@@ -201,11 +212,39 @@ export function startGame(container, level) {
 
   const input = createInput([createKeyboardSource()]);
   const head = createHeadTracker();
-  const ball = createBall(grid);
+
+  /**
+   * All simulated balls. `controlled` receives the slope force; the others are fallen balls
+   * that keep falling and shrinking until removed.
+   */
+  const balls = [];
+
+  const spawnBall = (y) => {
+    const sim = createBall(grid);
+    sim.reset(y);
+    const mesh = new THREE.Mesh(ballGeometry, ballMaterial);
+    mesh.castShadow = true;
+    scene.add(mesh);
+    const b = { sim, mesh };
+    balls.push(b);
+    return b;
+  };
+
+  const removeBall = (b) => {
+    scene.remove(b.mesh);
+    balls.splice(balls.indexOf(b), 1);
+  };
+
+  let controlled = spawnBall();
+
+  /** Drops a new controlled ball onto the start cell from above the camera. */
+  const dropNewBall = () => {
+    controlled = spawnBall(camera.position.y + config.game.dropAboveCamera);
+  };
 
   const gui = createDebugGui({
     getFace: () => head.face,
-    onRespawn: () => ball.reset(),
+    onRespawn: () => controlled.sim.reset(),
     onChange: (group, key) => {
       const terrainKeys = ['groundDepth', 'slabThickness'];
       if ((group === 'terrain' && terrainKeys.includes(key)) || (group === 'physics' && key === 'holeRadius')) {
@@ -256,23 +295,27 @@ export function startGame(container, level) {
 
     accumulator += dt;
     while (accumulator >= FIXED_DT) {
-      ball.step(FIXED_DT, accel);
+      for (const b of balls) b.sim.step(FIXED_DT, b === controlled ? accel : NO_ACCEL);
       accumulator -= FIXED_DT;
     }
 
-    if (ball.state.sunk) {
+    const state = controlled.sim.state;
+    if (state.sunk === 'goal') {
       respawnTimer += dt;
       if (respawnTimer >= config.game.respawnDelay) {
         respawnTimer = 0;
-        ball.reset();
+        controlled.sim.reset();
       }
+    } else if (state.sunk === 'fell' || state.pos.y < -config.terrain.groundDepth) {
+      dropNewBall();
     }
 
-    const { pos } = ball.state;
-    ballMesh.position.set(pos.x, pos.y, pos.z);
+    for (const b of [...balls]) {
+      if (b !== controlled && b.sim.state.sunk === 'fell') removeBall(b);
+    }
 
-    syncVisuals();
     placeCamera(dir);
+    syncVisuals();
     renderer.render(scene, camera);
   };
   frame = requestAnimationFrame(tick);

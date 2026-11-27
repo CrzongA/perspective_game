@@ -45,6 +45,10 @@ const RANGES = {
   },
   game: {
     respawnDelay: [0, 5, 0.05],
+    fallShrinkTime: [0, 10, 0.1],
+    fallTerminalSpeed: [1, 60, 0.5],
+    fallHorizontalDrag: [0, 10, 0.1],
+    dropAboveCamera: [0, 50, 0.5],
   },
 };
 
