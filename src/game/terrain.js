@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Unlit material drawing a world-space repeating dot grid, projected per dominant face axis. */
-export function createDotMaterial({ spacing = 0.5, radius = 0.06, color = 0xffffff } = {}) {
+export function createDotMaterial({ spacing, radius, color = 0xffffff }) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uSpacing: { value: spacing },

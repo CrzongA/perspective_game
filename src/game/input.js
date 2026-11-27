@@ -9,12 +9,15 @@ const KEY_VECTORS = {
   ArrowRight: [1, 0],
 };
 
-/** Keyboard input source: WASD / arrow keys. */
+const isTextEntry = (el) =>
+  el instanceof HTMLElement && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+
+/** Keyboard input source: WASD / arrow keys. Ignores keys typed into text fields. */
 export function createKeyboardSource(target = window) {
   const held = new Set();
 
   const onDown = (e) => {
-    if (!(e.code in KEY_VECTORS)) return;
+    if (!(e.code in KEY_VECTORS) || isTextEntry(e.target)) return;
     e.preventDefault();
     held.add(e.code);
   };

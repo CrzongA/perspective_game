@@ -1,0 +1,119 @@
+import GUI from 'lil-gui';
+import { config, persistedConfig, saveConfig, assignConfig } from './config.js';
+
+/** Controller ranges per config group: [min, max, step]. Booleans need no entry. */
+const RANGES = {
+  physics: {
+    gravity: [1, 100, 0.5],
+    pushAccel: [0, 60, 0.5],
+    rollingFriction: [0, 0.5, 0.005],
+    linearDrag: [0, 5, 0.05],
+    restitution: [0, 1, 0.01],
+    ballRadius: [0.2, 0.95, 0.01],
+    holeRadius: [0.3, 0.99, 0.01],
+    holeCapture: [0.1, 1, 0.01],
+  },
+  terrain: {
+    wallHeight: [0.25, 8, 0.25],
+    dotSpacing: [0.1, 2, 0.01],
+    dotRadius: [0.01, 0.5, 0.005],
+  },
+  camera: {
+    maxTiltDeg: [0, 80, 1],
+    viewMargin: [0.5, 3, 0.01],
+    pivotHeight: [0, 1, 0.01],
+  },
+  head: {
+    gain: [0.5, 10, 0.1],
+    neutralX: [0, 1, 0.005],
+    neutralY: [0, 1, 0.005],
+    smoothing: [1, 40, 0.5],
+  },
+  lighting: {
+    ambient: [0, 4, 0.05],
+    sun: [0, 4, 0.05],
+  },
+  game: {
+    respawnDelay: [0, 5, 0.05],
+  },
+};
+
+const TOGGLE_KEY = 'Backquote';
+const FLASH_MS = 1500;
+
+/**
+ * Debug panel for every value in `config`. Hidden unless the URL has `?debug`; ` (backquote) toggles it.
+ * `onChange(group, key)` fires after any edit; `getFace()` returns the head tracker's current face position.
+ */
+export function createDebugGui({ onChange, getFace, onRespawn }) {
+  const gui = new GUI({ title: 'perspective · debug' });
+  gui.domElement.style.zIndex = '10';
+
+  for (const [group, values] of Object.entries(config)) {
+    const folder = gui.addFolder(group);
+    for (const key of Object.keys(values)) {
+      const range = RANGES[group]?.[key];
+      const ctrl = range ? folder.add(values, key, ...range) : folder.add(values, key);
+      ctrl.onChange(() => onChange(group, key));
+    }
+    if (group === 'head') {
+      folder.add({ 'calibrate center': () => calibrate() }, 'calibrate center');
+    }
+  }
+
+  const calibrate = () => {
+    const face = getFace();
+    if (!face) return;
+    config.head.neutralX = face.x;
+    config.head.neutralY = face.y;
+    refresh();
+    onChange('head', 'neutralX');
+  };
+
+  const refresh = () => gui.controllersRecursive().forEach((c) => c.updateDisplay());
+
+  const flash = (ctrl, label, text) => {
+    ctrl.name(text);
+    setTimeout(() => ctrl.name(label), FLASH_MS);
+  };
+
+  const actions = {
+    save: async () => {
+      try {
+        await saveConfig();
+        flash(saveCtrl, 'save', 'saved ✓');
+      } catch (err) {
+        console.error('[perspective]', err);
+        flash(saveCtrl, 'save', 'save failed ✗');
+      }
+    },
+    revert: () => {
+      assignConfig(structuredClone(persistedConfig));
+      refresh();
+      for (const [group, values] of Object.entries(config)) {
+        for (const key of Object.keys(values)) onChange(group, key);
+      }
+    },
+    respawn: () => onRespawn(),
+  };
+  const saveCtrl = gui.add(actions, 'save');
+  gui.add(actions, 'revert').name('revert to saved');
+  gui.add(actions, 'respawn').name('respawn ball');
+
+  let visible = new URLSearchParams(window.location.search).has('debug');
+  gui.show(visible);
+
+  const onKey = (e) => {
+    if (e.code !== TOGGLE_KEY) return;
+    visible = !visible;
+    gui.show(visible);
+  };
+  window.addEventListener('keydown', onKey);
+
+  return {
+    dispose() {
+      window.removeEventListener('keydown', onKey);
+      gui.destroy();
+    },
+  };
+}

@@ -7,7 +7,6 @@
  */
 export const sLevel = {
   cellSize: 2,
-  wallHeight: 2,
   layout: [
     '###########',
     '#........S#',
@@ -19,11 +18,11 @@ export const sLevel = {
   ],
 };
 
-/** Parses a level layout into a grid with world-space helpers. */
-export function parseLevel(level) {
+/** Parses a level layout into a grid with world-space helpers. `wallHeight` is mutable on the result. */
+export function parseLevel(level, wallHeight) {
   const rows = level.layout.length;
   const cols = level.layout[0].length;
-  const { cellSize, wallHeight } = level;
+  const { cellSize } = level;
   const solid = [];
   let start = null;
   let hole = null;

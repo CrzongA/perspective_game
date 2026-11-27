@@ -1,17 +1,11 @@
-export const BALL_RADIUS = 0.5;
-export const HOLE_RADIUS = 0.78;
+import { config } from './config.js';
 
-const GRAVITY = 30;
-const PUSH_ACCEL = 16;
-const ROLLING_FRICTION = 0.06;
-const LINEAR_DRAG = 0.45;
-const RESTITUTION = 0.35;
-const HOLE_CAPTURE_RADIUS = HOLE_RADIUS * 0.75;
+const P = config.physics;
 
 /** Ball simulation on a parsed level grid: push force, friction, wall collisions, gravity in the hole. */
 export function createBall(grid) {
   const state = {
-    pos: { x: 0, y: BALL_RADIUS, z: 0 },
+    pos: { x: 0, y: 0, z: 0 },
     vel: { x: 0, y: 0, z: 0 },
     phase: 'rolling',
     sunk: false,
@@ -19,7 +13,7 @@ export function createBall(grid) {
 
   const reset = () => {
     state.pos.x = grid.start.x;
-    state.pos.y = BALL_RADIUS;
+    state.pos.y = P.ballRadius;
     state.pos.z = grid.start.z;
     state.vel.x = state.vel.y = state.vel.z = 0;
     state.phase = 'rolling';
@@ -28,6 +22,7 @@ export function createBall(grid) {
 
   const collideWalls = () => {
     const { pos, vel } = state;
+    const radius = P.ballRadius;
     const s = grid.cellSize;
     const { r: cr, c: cc } = grid.cellAt(pos.x, pos.z);
 
@@ -41,19 +36,19 @@ export function createBall(grid) {
         let dx = pos.x - nx;
         let dz = pos.z - nz;
         const d2 = dx * dx + dz * dz;
-        if (d2 >= BALL_RADIUS * BALL_RADIUS) continue;
+        if (d2 >= radius * radius) continue;
 
         const d = Math.sqrt(d2);
         if (d < 1e-6) continue;
         dx /= d;
         dz /= d;
-        pos.x += dx * (BALL_RADIUS - d);
-        pos.z += dz * (BALL_RADIUS - d);
+        pos.x += dx * (radius - d);
+        pos.z += dz * (radius - d);
 
         const vn = vel.x * dx + vel.z * dz;
         if (vn < 0) {
-          vel.x -= (1 + RESTITUTION) * vn * dx;
-          vel.z -= (1 + RESTITUTION) * vn * dz;
+          vel.x -= (1 + P.restitution) * vn * dx;
+          vel.z -= (1 + P.restitution) * vn * dz;
         }
       }
     }
@@ -61,12 +56,12 @@ export function createBall(grid) {
 
   const stepRolling = (dt, input) => {
     const { pos, vel } = state;
-    vel.x += input.x * PUSH_ACCEL * dt;
-    vel.z += input.z * PUSH_ACCEL * dt;
+    vel.x += input.x * P.pushAccel * dt;
+    vel.z += input.z * P.pushAccel * dt;
 
     const speed = Math.hypot(vel.x, vel.z);
     if (speed > 0) {
-      const decel = ROLLING_FRICTION * GRAVITY * dt + LINEAR_DRAG * speed * dt;
+      const decel = P.rollingFriction * P.gravity * dt + P.linearDrag * speed * dt;
       const k = Math.max(0, speed - decel) / speed;
       vel.x *= k;
       vel.z *= k;
@@ -74,11 +69,13 @@ export function createBall(grid) {
 
     pos.x += vel.x * dt;
     pos.z += vel.z * dt;
+    pos.y = P.ballRadius;
     collideWalls();
 
     const hx = pos.x - grid.hole.x;
     const hz = pos.z - grid.hole.z;
-    if (hx * hx + hz * hz < HOLE_CAPTURE_RADIUS * HOLE_CAPTURE_RADIUS) {
+    const capture = P.holeRadius * P.holeCapture;
+    if (hx * hx + hz * hz < capture * capture) {
       state.phase = 'falling';
       vel.y = 0;
     }
@@ -86,7 +83,7 @@ export function createBall(grid) {
 
   const stepFalling = (dt) => {
     const { pos, vel } = state;
-    vel.y -= GRAVITY * dt;
+    vel.y -= P.gravity * dt;
     pos.y += vel.y * dt;
 
     const damp = Math.exp(-6 * dt);
@@ -95,16 +92,16 @@ export function createBall(grid) {
     pos.x += vel.x * dt;
     pos.z += vel.z * dt;
 
-    const maxOffset = HOLE_RADIUS - BALL_RADIUS;
+    const maxOffset = Math.max(0, P.holeRadius - P.ballRadius);
     const hx = pos.x - grid.hole.x;
     const hz = pos.z - grid.hole.z;
     const off = Math.hypot(hx, hz);
-    if (off > maxOffset) {
+    if (off > maxOffset && off > 0) {
       pos.x = grid.hole.x + (hx / off) * maxOffset;
       pos.z = grid.hole.z + (hz / off) * maxOffset;
     }
 
-    if (pos.y < -grid.wallHeight * 4) state.sunk = true;
+    if (pos.y < -grid.wallHeight * 4 - P.ballRadius * 2) state.sunk = true;
   };
 
   reset();

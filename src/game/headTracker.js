@@ -1,20 +1,22 @@
 import { FaceDetector } from '@mediapipe/tasks-vision';
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url';
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
+import { config } from './config.js';
 
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
 
-/** Head offset gain: a face displacement of 1/GAIN of the frame maps to full offset. */
-const GAIN = 3.2;
+const H = config.head;
 
 /**
  * Tracks the viewer's head through the front/web camera.
  * `offset` is { x, y } in [-1, 1], from the viewer's perspective: +x = head right, +y = head up.
+ * `face` is the last detected eye midpoint in normalized camera-image coordinates, or null.
  */
 export function createHeadTracker() {
   const offset = { x: 0, y: 0 };
-  const raw = { x: 0, y: 0 };
+  const target = { x: 0, y: 0 };
+  let face = null;
   let detector = null;
   let stream = null;
   let video = null;
@@ -56,23 +58,28 @@ export function createHeadTracker() {
   return {
     offset,
     ready,
+    get face() {
+      return face;
+    },
     /** Runs detection on the latest camera frame and eases `offset` toward it. */
     update(dt) {
       if (detector && video && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
         const result = detector.detectForVideo(video, performance.now());
-        const face = result.detections[0];
-        if (face) {
-          const kp = face.keypoints;
-          const cx = kp.length >= 2 ? (kp[0].x + kp[1].x) / 2 : 0.5;
-          const cy = kp.length >= 2 ? (kp[0].y + kp[1].y) / 2 : 0.5;
-          raw.x = clamp(-(cx - 0.5) * GAIN, -1, 1);
-          raw.y = clamp(-(cy - 0.45) * GAIN, -1, 1);
+        const kp = result.detections[0]?.keypoints;
+        if (kp && kp.length >= 2) {
+          face = { x: (kp[0].x + kp[1].x) / 2, y: (kp[0].y + kp[1].y) / 2 };
         }
       }
-      const k = 1 - Math.exp(-dt * 10);
-      offset.x += (raw.x - offset.x) * k;
-      offset.y += (raw.y - offset.y) * k;
+      if (face) {
+        const sx = H.invertX ? 1 : -1;
+        const sy = H.invertY ? 1 : -1;
+        target.x = clamp(sx * (face.x - H.neutralX) * H.gain, -1, 1);
+        target.y = clamp(sy * (face.y - H.neutralY) * H.gain, -1, 1);
+      }
+      const k = 1 - Math.exp(-dt * H.smoothing);
+      offset.x += (target.x - offset.x) * k;
+      offset.y += (target.y - offset.y) * k;
     },
     dispose() {
       disposed = true;

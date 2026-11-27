@@ -1,19 +1,18 @@
 import * as THREE from 'three';
+import { config } from './config.js';
 import { parseLevel } from './levels.js';
 import { buildTerrainGeometry, createDotMaterial } from './terrain.js';
-import { createBall, BALL_RADIUS, HOLE_RADIUS } from './physics.js';
+import { createBall } from './physics.js';
 import { createInput, createKeyboardSource } from './input.js';
 import { createHeadTracker } from './headTracker.js';
+import { createDebugGui } from './debugGui.js';
 
 const FIXED_DT = 1 / 120;
-const MAX_TILT = THREE.MathUtils.degToRad(34);
 const CAMERA_DISTANCE = 60;
-const VIEW_MARGIN = 1.12;
-const RESPAWN_DELAY = 0.6;
 
 /** Creates and runs the game inside `container`. Returns a disposer. */
 export function startGame(container, level) {
-  const grid = parseLevel(level);
+  const grid = parseLevel(level, config.terrain.wallHeight);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -22,11 +21,20 @@ export function startGame(container, level) {
 
   const scene = new THREE.Scene();
 
-  const terrainGeometry = buildTerrainGeometry(grid);
-  const terrainMaterial = createDotMaterial();
-  scene.add(new THREE.Mesh(terrainGeometry, terrainMaterial));
+  const terrainMaterial = createDotMaterial({
+    spacing: config.terrain.dotSpacing,
+    radius: config.terrain.dotRadius,
+  });
+  const terrain = new THREE.Mesh(buildTerrainGeometry(grid), terrainMaterial);
+  scene.add(terrain);
 
-  const holeGeometry = new THREE.CircleGeometry(HOLE_RADIUS, 64);
+  const rebuildTerrain = () => {
+    grid.wallHeight = config.terrain.wallHeight;
+    terrain.geometry.dispose();
+    terrain.geometry = buildTerrainGeometry(grid);
+  };
+
+  const holeGeometry = new THREE.CircleGeometry(1, 64);
   const holeMaterial = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     polygonOffset: true,
@@ -38,25 +46,26 @@ export function startGame(container, level) {
   hole.position.set(grid.hole.x, 0.001, grid.hole.z);
   scene.add(hole);
 
-  const ballGeometry = new THREE.SphereGeometry(BALL_RADIUS, 48, 32);
+  const ballGeometry = new THREE.SphereGeometry(1, 48, 32);
   const ballMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const ballMesh = new THREE.Mesh(ballGeometry, ballMaterial);
   scene.add(ballMesh);
 
-  scene.add(new THREE.AmbientLight(0xffffff, 1.4));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  const ambient = new THREE.AmbientLight(0xffffff);
+  scene.add(ambient);
+  const sun = new THREE.DirectionalLight(0xffffff);
   sun.position.set(-0.4, 1, -0.6);
   scene.add(sun);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, CAMERA_DISTANCE * 3);
   camera.up.set(0, 0, -1);
-  const target = new THREE.Vector3(0, grid.wallHeight / 2, 0);
+  const target = new THREE.Vector3();
 
   const resize = () => {
     const w = container.clientWidth;
     const h = container.clientHeight;
     const aspect = w / h;
-    const half = Math.max(grid.depth / 2, grid.width / 2 / aspect) * VIEW_MARGIN;
+    const half = Math.max(grid.depth / 2, grid.width / 2 / aspect) * config.camera.viewMargin;
     camera.left = -half * aspect;
     camera.right = half * aspect;
     camera.top = half;
@@ -68,8 +77,10 @@ export function startGame(container, level) {
   window.addEventListener('resize', resize);
 
   const placeCamera = (head) => {
-    const tx = head.x * MAX_TILT;
-    const ty = head.y * MAX_TILT;
+    const maxTilt = THREE.MathUtils.degToRad(config.camera.maxTiltDeg);
+    const tx = head.x * maxTilt;
+    const ty = head.y * maxTilt;
+    target.set(0, grid.wallHeight * config.camera.pivotHeight, 0);
     camera.position.set(
       target.x + CAMERA_DISTANCE * Math.sin(tx) * Math.cos(ty),
       target.y + CAMERA_DISTANCE * Math.cos(tx) * Math.cos(ty),
@@ -78,9 +89,28 @@ export function startGame(container, level) {
     camera.lookAt(target);
   };
 
+  /** Applies render-side config values. */
+  const syncVisuals = () => {
+    terrainMaterial.uniforms.uSpacing.value = config.terrain.dotSpacing;
+    terrainMaterial.uniforms.uRadius.value = config.terrain.dotRadius;
+    hole.scale.setScalar(config.physics.holeRadius);
+    ballMesh.scale.setScalar(config.physics.ballRadius);
+    ambient.intensity = config.lighting.ambient;
+    sun.intensity = config.lighting.sun;
+  };
+
   const input = createInput([createKeyboardSource()]);
   const head = createHeadTracker();
   const ball = createBall(grid);
+
+  const gui = createDebugGui({
+    getFace: () => head.face,
+    onRespawn: () => ball.reset(),
+    onChange: (group, key) => {
+      if (group === 'terrain' && key === 'wallHeight') rebuildTerrain();
+      if (group === 'camera' && key === 'viewMargin') resize();
+    },
+  });
 
   let accumulator = 0;
   let respawnTimer = 0;
@@ -103,7 +133,7 @@ export function startGame(container, level) {
 
     if (ball.state.sunk) {
       respawnTimer += dt;
-      if (respawnTimer >= RESPAWN_DELAY) {
+      if (respawnTimer >= config.game.respawnDelay) {
         respawnTimer = 0;
         ball.reset();
       }
@@ -113,6 +143,7 @@ export function startGame(container, level) {
     ballMesh.position.set(pos.x, pos.y, pos.z);
     ballMesh.visible = !ball.state.sunk;
 
+    syncVisuals();
     placeCamera(head.offset);
     renderer.render(scene, camera);
   };
@@ -121,9 +152,10 @@ export function startGame(container, level) {
   return () => {
     cancelAnimationFrame(frame);
     window.removeEventListener('resize', resize);
+    gui.dispose();
     input.dispose();
     head.dispose();
-    terrainGeometry.dispose();
+    terrain.geometry.dispose();
     terrainMaterial.dispose();
     holeGeometry.dispose();
     holeMaterial.dispose();
