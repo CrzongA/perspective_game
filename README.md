@@ -55,6 +55,8 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `keyboardEase` | Easing rate of the keyboard tilt (1/s). |
 | terrain | `groundDepth` | Distance from the platform top down to the ground plane. |
 | | `slabThickness` | Platform thickness. |
+| | `texture` | `dots`: unlit world-space dot grid. `plain`: solid `plainColor` with Lambert shading from the ambient and sun lights. |
+| | `plainColor` | Surface color for the `plain` texture (hex). |
 | | `dotSpacing` | Distance between dots. |
 | | `dotRadius` | Dot radius. |
 | camera | `maxTiltDeg` | Tilt at full offset, per axis. |
@@ -64,7 +66,8 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `neutralX`, `neutralY` | Face position (normalized image coordinates) mapped to zero tilt. |
 | | `smoothing` | Easing rate toward the tracked offset (1/s). |
 | | `invertX`, `invertY` | Flip head tilt direction per axis. |
-| lighting | `ambient`, `sun` | Ball light intensities. |
+| lighting | `ambient`, `sun` | Light intensities; light the ball, and the terrain when `texture` is `plain`. |
+| | `sunAzimuthDeg`, `sunElevationDeg` | Sun direction: azimuth in the ground plane from +x toward +z, elevation above the horizon. |
 | game | `respawnDelay` | Seconds after sinking or falling before respawn. |
 
 ## Structure

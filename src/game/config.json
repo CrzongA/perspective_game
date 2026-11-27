@@ -18,6 +18,8 @@
   "terrain": {
     "groundDepth": 4,
     "slabThickness": 0.6,
+    "texture": "dots",
+    "plainColor": "#c8c8c8",
     "dotSpacing": 1.11,
     "dotRadius": 0.06
   },
@@ -36,7 +38,9 @@
   },
   "lighting": {
     "ambient": 1.4,
-    "sun": 1.6
+    "sun": 1.6,
+    "sunAzimuthDeg": 236,
+    "sunElevationDeg": 54
   },
   "game": {
     "respawnDelay": 0.6

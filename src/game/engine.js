@@ -21,11 +21,14 @@ export function startGame(container, level) {
 
   const scene = new THREE.Scene();
 
-  const terrainMaterial = createDotMaterial({
-    spacing: config.terrain.dotSpacing,
-    radius: config.terrain.dotRadius,
-  });
-  const terrain = new THREE.Mesh(buildTerrainGeometry(grid, config.terrain), terrainMaterial);
+  const terrainMaterials = {
+    dots: createDotMaterial({
+      spacing: config.terrain.dotSpacing,
+      radius: config.terrain.dotRadius,
+    }),
+    plain: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }),
+  };
+  const terrain = new THREE.Mesh(buildTerrainGeometry(grid, config.terrain), terrainMaterials.dots);
   scene.add(terrain);
 
   const rebuildTerrain = () => {
@@ -53,7 +56,6 @@ export function startGame(container, level) {
   const ambient = new THREE.AmbientLight(0xffffff);
   scene.add(ambient);
   const sun = new THREE.DirectionalLight(0xffffff);
-  sun.position.set(-0.4, 1, -0.6);
   scene.add(sun);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, CAMERA_DISTANCE * 3);
@@ -109,8 +111,16 @@ export function startGame(container, level) {
 
   /** Applies render-side config values. */
   const syncVisuals = () => {
-    terrainMaterial.uniforms.uSpacing.value = config.terrain.dotSpacing;
-    terrainMaterial.uniforms.uRadius.value = config.terrain.dotRadius;
+    const T = config.terrain;
+    const L = config.lighting;
+    terrainMaterials.dots.uniforms.uSpacing.value = T.dotSpacing;
+    terrainMaterials.dots.uniforms.uRadius.value = T.dotRadius;
+    terrainMaterials.plain.color.set(T.plainColor);
+    terrain.material = terrainMaterials[T.texture] ?? terrainMaterials.dots;
+
+    const az = THREE.MathUtils.degToRad(L.sunAzimuthDeg);
+    const el = THREE.MathUtils.degToRad(L.sunElevationDeg);
+    sun.position.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
     hole.scale.setScalar(config.physics.holeRadius);
     ballMesh.scale.setScalar(config.physics.ballRadius);
     ambient.intensity = config.lighting.ambient;
@@ -199,7 +209,7 @@ export function startGame(container, level) {
     input.dispose();
     head.dispose();
     terrain.geometry.dispose();
-    terrainMaterial.dispose();
+    Object.values(terrainMaterials).forEach((m) => m.dispose());
     holeGeometry.dispose();
     holeMaterial.dispose();
     ballGeometry.dispose();

@@ -38,10 +38,28 @@ const RANGES = {
   lighting: {
     ambient: [0, 4, 0.05],
     sun: [0, 4, 0.05],
+    sunAzimuthDeg: [0, 360, 1],
+    sunElevationDeg: [0, 90, 1],
   },
   game: {
     respawnDelay: [0, 5, 0.05],
   },
+};
+
+/** Dropdown choices per config group. String values starting with '#' get a color picker. */
+const OPTIONS = {
+  terrain: {
+    texture: ['dots', 'plain'],
+  },
+};
+
+const addController = (folder, group, values, key) => {
+  const range = RANGES[group]?.[key];
+  const options = OPTIONS[group]?.[key];
+  if (range) return folder.add(values, key, ...range);
+  if (options) return folder.add(values, key, options);
+  if (typeof values[key] === 'string' && values[key].startsWith('#')) return folder.addColor(values, key);
+  return folder.add(values, key);
 };
 
 const TOGGLE_KEY = 'Backquote';
@@ -58,9 +76,7 @@ export function createDebugGui({ onChange, getFace, onRespawn }) {
   for (const [group, values] of Object.entries(config)) {
     const folder = gui.addFolder(group);
     for (const key of Object.keys(values)) {
-      const range = RANGES[group]?.[key];
-      const ctrl = range ? folder.add(values, key, ...range) : folder.add(values, key);
-      ctrl.onChange(() => onChange(group, key));
+      addController(folder, group, values, key).onChange(() => onChange(group, key));
     }
     if (group === 'head') {
       folder.add({ 'calibrate center': () => calibrate() }, 'calibrate center');
