@@ -20,7 +20,7 @@ A single tilt vector (unit disc) drives both the camera and the ball:
 - Head movement sets the tilt directly.
 - WASD / arrow keys add an eased tilt (`control.keyboardTilt`) that rolls the ball in the key's direction.
 
-The camera tilts up to `camera.maxTiltDeg` per axis. The ball, while on the platform, accelerates at `gravity · sin(tilt angle − deadZone) · tiltForce` away from the camera's horizontal offset (toward it with `control.invertForce`), as if the world were tilted so the camera looks straight down.
+The camera looks straight down through an oblique (sheared) orthographic projection: the anchor plane stays fixed on screen and other depths shift by up to `tan(camera.maxTiltDeg)` per unit of height above it, per axis. The ball, while on the platform, accelerates at `gravity · sin(tilt angle − deadZone) · tiltForce` away from the camera's horizontal offset (toward it with `control.invertForce`), as if the world were tilted so the camera looks straight down.
 
 The goal hole is a cylindrical cutout in the platform (`holeRadius`, `holeDepth`) with a white floor. The ball tips over its rim, collides with its wall, and scores on touching the floor; a fast ball can roll over it. Once the ball is entirely below the platform (outside the hole), its horizontal velocity decays at `game.fallHorizontalDrag`, its fall speed is capped at `game.fallTerminalSpeed`, and it shrinks to nothing over `game.fallShrinkTime`. The ground plane is a backdrop drawn without depth writes, so it never hides the falling ball.
 
@@ -67,9 +67,9 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `dotRadius` | Dot radius. |
 | camera | `maxTiltDeg` | Tilt at full offset, per axis. |
 | | `viewMargin` | View size relative to the level bounds. |
-| | `pivotDepth` | Tilt pivot depth below the platform top, as a fraction of `groundDepth`. |
+| | `pivotDepth` | Depth of the screen-fixed anchor plane below the platform top, as a fraction of `groundDepth`. |
 | head | `gain` | Head offset per unit of normalized face displacement. |
-| | `neutralX`, `neutralY` | Face position (normalized image coordinates) mapped to zero tilt. |
+| | `neutralX`, `neutralY` | Face position (normalized image coordinates) mapped to zero tilt. Overwritten by the first detected face position. |
 | | `smoothing` | Easing rate toward the tracked offset (1/s). |
 | | `invertX`, `invertY` | Flip head tilt direction per axis. |
 | lighting | `ambient`, `sun` | Light intensities; light the ball, and the terrain when `texture` is `plain`. |

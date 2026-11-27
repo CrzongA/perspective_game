@@ -12,6 +12,7 @@ const H = config.head;
  * Tracks the viewer's head through the front/web camera.
  * `offset` is { x, y } in [-1, 1], from the viewer's perspective: +x = head right, +y = head up.
  * `face` is the last detected eye midpoint in normalized camera-image coordinates, or null.
+ * The first detected face position is written to `config.head.neutralX` / `neutralY` as the zero-tilt origin.
  */
 export function createHeadTracker() {
   const offset = { x: 0, y: 0 };
@@ -68,7 +69,12 @@ export function createHeadTracker() {
         const result = detector.detectForVideo(video, performance.now());
         const kp = result.detections[0]?.keypoints;
         if (kp && kp.length >= 2) {
+          const first = !face;
           face = { x: (kp[0].x + kp[1].x) / 2, y: (kp[0].y + kp[1].y) / 2 };
+          if (first) {
+            H.neutralX = face.x;
+            H.neutralY = face.y;
+          }
         }
       }
       if (face) {

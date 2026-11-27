@@ -145,10 +145,31 @@ export function startGame(container, level) {
     return out.set(Math.sin(tx) * Math.cos(ty), Math.cos(tx) * Math.cos(ty), -Math.sin(ty));
   };
 
-  const placeCamera = (dir) => {
-    target.set(0, -config.terrain.groundDepth * config.camera.pivotDepth, 0);
-    camera.position.copy(dir).multiplyScalar(CAMERA_DISTANCE).add(target);
+  const shear = new THREE.Matrix4();
+
+  /**
+   * Top-down camera with an oblique shear: points on the anchor plane
+   * (y = -groundDepth * pivotDepth) stay fixed on screen, others shift by their height above it.
+   */
+  const placeCamera = (tilt) => {
+    const maxTilt = THREE.MathUtils.degToRad(config.camera.maxTiltDeg);
+    const kx = Math.tan(tilt.x * maxTilt);
+    const ky = Math.tan(tilt.y * maxTilt);
+    const anchor = CAMERA_DISTANCE + config.terrain.groundDepth * config.camera.pivotDepth;
+
+    camera.position.set(0, CAMERA_DISTANCE, 0);
     camera.lookAt(target);
+    camera.updateProjectionMatrix();
+
+    // View-space depth from the anchor plane is (zv + anchor).
+    shear.set(
+      1, 0, -kx, -kx * anchor,
+      0, 1, -ky, -ky * anchor,
+      0, 0, 1, 0,
+      0, 0, 0, 1,
+    );
+    camera.projectionMatrix.multiply(shear);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   };
 
   /**
@@ -314,7 +335,7 @@ export function startGame(container, level) {
       if (b !== controlled && b.sim.state.sunk === 'fell') removeBall(b);
     }
 
-    placeCamera(dir);
+    placeCamera(tilt);
     syncVisuals();
     renderer.render(scene, camera);
   };
