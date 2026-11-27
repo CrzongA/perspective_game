@@ -177,11 +177,11 @@ function buildOutlineGeometry(platform, { slabThickness, holeRadius }) {
   const outer = toLoop(platform.outline.outer);
   const inner = platform.outline.holes.map(toLoop);
   const goal = [];
-  for (let i = 0; i < HOLE_SEGMENTS; i++) {
+  for (let i = 0; hole && i < HOLE_SEGMENTS; i++) {
     const a = (i / HOLE_SEGMENTS) * Math.PI * 2;
     goal.push(new THREE.Vector2(hole.x + Math.cos(a) * holeRadius, hole.z + Math.sin(a) * holeRadius));
   }
-  const cutouts = [...inner, goal];
+  const cutouts = hole ? [...inner, goal] : inner;
   const points = outer.concat(...cutouts);
   const triangles = THREE.ShapeUtils.triangulateShape(outer, cutouts);
 

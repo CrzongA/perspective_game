@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Game from './game/Game.jsx';
+import Ending from './Ending.jsx';
 import { levels } from './game/levels.js';
 import { config } from './game/config.js';
 
@@ -9,7 +10,10 @@ const initialLevel = () => {
   return n >= 1 && n <= levels.length ? n - 1 : 0;
 };
 
-/** Level sequence; level changes fade to white and back over `game.levelFadeTime` each way. */
+/**
+ * Level sequence, then the ending screen after the last level (index `levels.length`).
+ * Level changes fade to white and back over `game.levelFadeTime` each way.
+ */
 export default function App() {
   const [index, setIndex] = useState(initialLevel);
   const [whiteout, setWhiteout] = useState(false);
@@ -30,18 +34,26 @@ export default function App() {
     }, ms);
   }, []);
 
-  const hasNext = index + 1 < levels.length;
   const next = useCallback(() => goTo(index + 1), [goTo, index]);
 
   return (
     <>
-      <Game
-        key={index}
-        level={levels[index]}
-        levelIndex={index}
-        onComplete={hasNext ? next : undefined}
-        onSelectLevel={goTo}
-      />
+      {index < levels.length ? (
+        <Game
+          key={index}
+          level={levels[index]}
+          levelIndex={index}
+          onComplete={next}
+          onSelectLevel={goTo}
+        />
+      ) : (
+        <Ending
+          delay={config.game.levelFadeTime}
+          onReplay={() => goTo(0)}
+          levelIndex={index}
+          onSelectLevel={goTo}
+        />
+      )}
       <div
         style={{
           position: 'fixed',

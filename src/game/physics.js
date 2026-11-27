@@ -31,9 +31,10 @@ export function createBall(getPlatform) {
     state.scale = 1;
   };
 
-  /** Horizontal distance from the ball center to the hole axis. */
+  /** Horizontal distance from the ball center to the hole axis; Infinity without a hole. */
   const holeOffset = () => {
     const { hole } = getPlatform();
+    if (!hole) return Infinity;
     return Math.hypot(state.pos.x - hole.x, state.pos.z - hole.z);
   };
 
@@ -94,6 +95,7 @@ export function createBall(getPlatform) {
   const collideHole = (dt) => {
     const { pos, vel } = state;
     const { hole } = getPlatform();
+    if (!hole) return;
     const radius = P.ballRadius;
     const R = P.holeRadius;
     const hx = pos.x - hole.x;

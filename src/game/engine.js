@@ -35,7 +35,9 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setClearColor(0x000000, 1);
+  /** `backdrop: 'white'`: white background, unlit white platform receiving shadows, no ground plane. */
+  const white = level.backdrop === 'white';
+  renderer.setClearColor(white ? 0xffffff : 0x000000, 1);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   container.appendChild(renderer.domElement);
@@ -51,6 +53,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
   const terrainMaterials = {
     dots: track(createDotMaterial({ spacing: config.terrain.dotSpacing, radius: config.terrain.dotRadius })),
     plain: track(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })),
+    white: track(new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })),
   };
   const shadowOverlayMaterial = track(new THREE.ShadowMaterial({ side: THREE.DoubleSide }));
   const shadowOverlays = [];
@@ -251,26 +254,29 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
       set.plain.color.set(T.plainColor);
     }
     ground.material = groundMaterials[T.texture] ?? groundMaterials.dots;
-    const material = terrainMaterials[T.texture] ?? terrainMaterials.dots;
+    ground.visible = !white;
+    const material = white ? terrainMaterials.white : (terrainMaterials[T.texture] ?? terrainMaterials.dots);
     platformMesh.material = material;
     holeWall.material = material;
 
-    const dots = material === terrainMaterials.dots;
-    for (const overlay of shadowOverlays) overlay.visible = dots && L.shadows;
+    const overlaid = material !== terrainMaterials.plain;
+    for (const overlay of shadowOverlays) overlay.visible = overlaid && L.shadows;
     shadowOverlayMaterial.opacity = L.shadowOpacity;
 
+    const hole = platform.hole ?? { x: 0, z: 0 };
+    holeWall.visible = holeFloor.visible = Boolean(platform.hole);
     holeWall.scale.set(P.holeRadius, P.holeDepth, P.holeRadius);
-    holeWall.position.set(platform.hole.x, -P.holeDepth / 2, platform.hole.z);
+    holeWall.position.set(hole.x, -P.holeDepth / 2, hole.z);
     holeFloor.scale.set(P.holeRadius, 1, P.holeRadius);
-    holeFloor.position.set(platform.hole.x, -P.holeDepth, platform.hole.z);
+    holeFloor.position.set(hole.x, -P.holeDepth, hole.z);
 
     const coverOpacity = 1 - revealOpacity('hole');
-    holeCover.visible = coverOpacity > 0;
+    holeCover.visible = Boolean(platform.hole) && coverOpacity > 0;
     holeCover.material = holeCoverMaterials[T.texture] ?? holeCoverMaterials.dots;
     holeCoverMaterials.dots.uniforms.uOpacity.value = coverOpacity;
     holeCoverMaterials.plain.opacity = coverOpacity;
     holeCover.scale.set(P.holeRadius, 1, P.holeRadius);
-    holeCover.position.set(platform.hole.x, 0, platform.hole.z);
+    holeCover.position.set(hole.x, 0, hole.z);
 
     const ballOpacity = revealOpacity('ball');
     ballMaterial.opacity = ballOpacity;
@@ -297,7 +303,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
   /** Head tracker; created once `controls.parallax` is first enabled. */
   let head = null;
 
-  /** Active control scheme: `parallax` tilts the view, `slope` lets the tilt roll the ball, `keys` is 'force' or 'tilt'. */
+  /** Active control scheme: `parallax` tilts the view, `slope` lets the tilt roll the ball, `keys` is 'force', 'tilt' or 'none'. */
   const controls = { ...DEFAULT_CONTROLS };
   const setControls = (changes) => {
     Object.assign(controls, changes);
@@ -311,6 +317,14 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
   };
   const subtitles = createSubtitles(container, { onCue });
   subtitles.play(level.subtitles?.start);
+
+  /** Level `cues` not yet fired, each fired `at` seconds after the level starts. */
+  const timedCues = [...(level.cues ?? [])].sort((a, b) => a.at - b.at);
+  let elapsed = 0;
+  const updateTimedCues = (dt) => {
+    elapsed += dt;
+    while (timedCues.length > 0 && timedCues[0].at <= elapsed) onCue(timedCues.shift());
+  };
 
   /**
    * All simulated balls. `controlled` receives the control force; the others are fallen balls
@@ -411,6 +425,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
 
     head?.update(dt);
     subtitles.update(dt);
+    updateTimedCues(dt);
     updateReveal(dt);
     const keys = input.sample();
     updateTilt(dt, keys);

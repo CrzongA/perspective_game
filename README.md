@@ -15,7 +15,19 @@ Head tracking loads the MediaPipe BlazeFace model from `storage.googleapis.com` 
 
 ## Levels
 
-Levels play in order; scoring advances to the next level `game.respawnDelay` seconds after the ball touches the hole floor (the last level respawns the ball instead). `?level=N` (1-based) starts at level N. Each level change (including the debug panel's level selector) fades the screen to white over `game.levelFadeTime`, switches level, then fades back in over the same time.
+Levels play in order; scoring advances to the next level `game.respawnDelay` seconds after the ball touches the hole floor; scoring the last level advances to the ending screen. `?level=N` (1-based) starts at level N. Each level change (including the debug panel's level selector) fades the screen to white over `game.levelFadeTime`, switches level, then fades back in over the same time.
+
+The ending screen is black text over a white scene (`backdrop: 'white'`): a `viewport` platform with no hole. It is selectable as `ending` in the debug panel's level selector. Once the white fade has cleared, its items fade in one after another over `subtitles.fadeTime` and stay; after each item has faded in, the next waits the given pause:
+
+| Item | Position | Pause after |
+|---|---|---|
+| "Thank you for playing" | Small, above the title | 1 s |
+| "Perspective" | Title, centered | 2 s |
+| "A game by Leon Ng" | Small, below the title | 1 s |
+| "Submission for Hack Pompey Online 2026" (links to `https://online.hackpompey.co.uk`) | Small, bottom of the screen | 0 s |
+| Buttons "Replay", "Leaderboard" | Between "A game by Leon Ng" and the bottom line | — |
+
+Buttons are borderless text with a text shadow on hover. Replay fades to white and restarts at level 1; Leaderboard is disabled. Once the buttons have faded in, a ball fades in at ¼ width, ¾ height; WASD / arrow keys push it (`keys: 'force'`) and head tracking tilts the view (`parallax`) without moving it.
 
 | # | Platform | Controls | Subtitles |
 |---|---|---|---|
@@ -36,6 +48,7 @@ A level's `controls` sets the control scheme; subtitle cues can change it mid-le
 | `slope` | boolean | The tilt vector slopes the world, rolling the ball. |
 | `keys` | `'tilt'` | WASD / arrow keys add an eased tilt (`control.keyboardTilt`) to the tilt vector. |
 | | `'force'` | WASD / arrow keys accelerate the ball directly at `control.keyForce` in the key's screen direction. |
+| | `'none'` | Keys have no effect. |
 
 The tilt vector (unit disc) is the head offset (while `parallax` is on) plus the keyboard tilt (with `keys: 'tilt'`). Omitted keys default to `{ parallax: true, slope: true, keys: 'tilt' }`.
 
@@ -113,6 +126,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | File | Contents |
 |---|---|
 | `src/App.jsx` | Level sequence, white fade between levels, `?level=N` start. |
+| `src/Ending.jsx` | Ending screen; props `delay` (s before the first item fades in), `onReplay()`, `levelIndex`, `onSelectLevel(index)`. |
 | `src/game/Game.jsx` | React component; mounts the engine for `level` and `onComplete` props. |
 | `src/game/engine.js` | `startGame(container, level, { onComplete? })` → disposer. Scene, control scheme, tilt vector, orthographic camera rig, slope and key forces, fixed-step loop (120 Hz), respawn, subtitle events. `onComplete()` fires once after scoring; without it the ball respawns. |
 | `src/game/subtitles.js` | `createSubtitles(container, { onCue })` → `{ play(lines), update(dt), dispose() }`. |
@@ -139,6 +153,10 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 }
 ```
 
+`backdrop: 'white'` (optional) renders a white background and an unlit white platform that receives shadows through the shadow-only overlay, with no ground plane.
+
+`cues` (optional) lists cues `{ at, controls?, reveal? }` fired `at` seconds after the level starts.
+
 `hidden` lists objects (`'ball'`, `'hole'`) that start at opacity 0. `subtitles` lines are `{ text, duration, cue? }`. A `cue` fires `delay` seconds (default 0) after its line has fully faded in, or after its fade-in starts with `from: 'start'`. It applies its `controls` and starts fading in its `reveal` object (`'ball'` or `'hole'`). Event lines queue behind any line still playing.
 
 The ball's shadow fades with it through a dithered (`alphaHash`) shadow-depth material. A hidden hole is covered by a platform-textured disc whose opacity falls as the hole is revealed.
@@ -149,7 +167,7 @@ Platform types (centered on the origin; flat types have their top at y = 0):
 |---|---|---|
 | `figure8` | `size`, `clearance`, `flat`, `thickness?` | Lemniscate track of half-width `size`, `2 · ballRadius` wide, `thickness` thick (default `terrain.slabThickness`). Start on the left end, hole on the right end in a pad of radius `holeRadius + 0.35`. Height is `±(thickness + 2 · ballRadius + clearance) / 2 · smoothstep((|sin t| − flat) / (1 − flat))`: 0 near both ends, highest and lowest at the crossing. |
 | `grid` | `cellSize`, `layout` | Square cells: `#` empty, `.` platform, `S` start, `H` hole. Cells outside the layout are empty. |
-| `viewport` | `height`, `start: [u, v]`, `hole: [u, v]` | Rectangle `height` tall that exactly fills the view, rebuilt on resize. `u`, `v` are fractions of width (left → right) and height (top → bottom). |
+| `viewport` | `height`, `start: [u, v]`, `hole?: [u, v]` | Rectangle `height` tall that exactly fills the view, rebuilt on resize. `u`, `v` are fractions of width (left → right) and height (top → bottom). Without `hole` there is no goal. |
 | `ring` | `radius`, `start`, `hole` | Ring with centerline `radius` and width `4 · ballRadius`. `start` and `hole` are degrees on the centerline from screen-right toward screen-down. |
 
 `buildPlatform(def, { aspect, ballRadius, holeRadius, slabThickness })` returns a platform with:
@@ -157,7 +175,7 @@ Platform types (centered on the origin; flat types have their top at y = 0):
 | Member | Meaning |
 |---|---|
 | `width`, `depth` | Horizontal bounds. |
-| `start`, `hole` | `{ x, z }`; the hole's top is at y = 0. |
+| `start`, `hole` | `{ x, z }`; the hole's top is at y = 0. `hole` is `null` on a platform without a goal. |
 | `thickness`, `bottom` | Slab thickness; lowest slab y (a ball fully below it is falling off). |
 | `surfaceAt(x, z, maxTop)` | Highest surface top at or below `maxTop` at (x, z), as `{ h, gx, gz }` (height and its gradient), or `null`. |
 | `forEachClosest(pos, visit(x, y, z))` | Closest slab points to `pos`, for sphere collisions. |

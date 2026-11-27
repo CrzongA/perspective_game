@@ -82,9 +82,11 @@ const FLASH_MS = 1500;
 /** Panel visibility, shared by successive panels; starts from `?debug` in the URL. */
 let visible = new URLSearchParams(window.location.search).has('debug');
 
-/** Level dropdown choices: label → level index. */
-const levelOptions = () =>
-  Object.fromEntries(levels.map((l, i) => [`${i + 1} · ${l.platform.type}`, i]));
+/** Level dropdown choices: label → level index; the ending is index `levels.length`. */
+const levelOptions = () => ({
+  ...Object.fromEntries(levels.map((l, i) => [`${i + 1} · ${l.platform.type}`, i])),
+  ending: levels.length,
+});
 
 /**
  * Debug panel for every value in `config`. Hidden unless the URL has `?debug`; ` (backquote) toggles it.

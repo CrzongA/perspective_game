@@ -175,7 +175,7 @@ function gridPlatform({ cellSize, layout }) {
 
 /**
  * Rectangle exactly filling the view: `height` world units tall, `height * aspect` wide.
- * `start` and `hole` are [u, v] fractions of width (left → right) and height (top → bottom).
+ * `start` and `hole` are [u, v] fractions of width (left → right) and height (top → bottom); `hole` is optional.
  */
 function viewportPlatform({ height, start, hole }, aspect) {
   const depth = height;
@@ -190,7 +190,7 @@ function viewportPlatform({ height, start, hole }, aspect) {
     width,
     depth,
     start: at(start),
-    hole: at(hole),
+    hole: hole ? at(hole) : null,
     outline: {
       outer: [[x0, z0], [-x0, z0], [-x0, -z0], [x0, -z0]],
       holes: [],
