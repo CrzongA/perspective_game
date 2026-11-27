@@ -21,7 +21,7 @@ export const levels = [
       start: [{ text: 'Sometimes it seemed straightforward.', duration: 5 }],
       firstFall: [
         {
-          text: "But maybe, you just had to change your angle.",
+          text: "But maybe, you just had to see things differently.",
           duration: 5,
           cue: { delay: 1, controls: { parallax: true } },
         },
@@ -29,7 +29,7 @@ export const levels = [
     },
   },
   {
-    platform: { type: 'figure8', size: 12, clearance: 0.4, flat: 0.35, thickness: 0.6 },
+    platform: { type: 'figure8', size: 8, clearance: 0.4, flat: 0.35, thickness: 0.6 },
     controls: { parallax: true, slope: false, keys: 'force' },
   },
   {
