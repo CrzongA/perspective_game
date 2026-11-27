@@ -1,13 +1,18 @@
 import * as THREE from 'three';
 
-/** Unlit material drawing a world-space repeating dot grid, projected per dominant face axis. */
-export function createDotMaterial({ spacing, radius, color = 0xffffff }) {
+/**
+ * Unlit material drawing a world-space repeating dot grid, projected per dominant face axis.
+ * `uOpacity` takes effect only with `transparent`.
+ */
+export function createDotMaterial({ spacing, radius, color = 0xffffff, transparent = false }) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uSpacing: { value: spacing },
       uRadius: { value: radius },
       uColor: { value: new THREE.Color(color) },
+      uOpacity: { value: 1 },
     },
+    transparent,
     side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
@@ -23,6 +28,7 @@ export function createDotMaterial({ spacing, radius, color = 0xffffff }) {
       uniform float uSpacing;
       uniform float uRadius;
       uniform vec3 uColor;
+      uniform float uOpacity;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       void main() {
@@ -32,7 +38,7 @@ export function createDotMaterial({ spacing, radius, color = 0xffffff }) {
         float d = length(g);
         float aa = max(length(fwidth(uv)) * 0.75, 1e-4);
         float a = 1.0 - smoothstep(uRadius - aa, uRadius + aa, d);
-        gl_FragColor = vec4(uColor * a, 1.0);
+        gl_FragColor = vec4(uColor * a, uOpacity);
       }
     `,
   });

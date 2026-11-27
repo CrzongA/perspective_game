@@ -6,7 +6,8 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
  * Centered text overlay inside `container` that plays queued lines in order.
  * Each line `{ text, duration, cue? }` fades in over `subtitles.fadeTime`, holds for `duration` seconds,
  * fades out, then waits `subtitles.gap` before the next line.
- * `cue` ({ delay, ... }) is passed to `onCue(cue)` `delay` seconds after the line has fully faded in.
+ * `cue` ({ delay?, from?, ... }) is passed to `onCue(cue)` `delay` seconds (default 0) after the line has
+ * fully faded in, or after its fade-in starts with `from: 'start'`.
  */
 export function createSubtitles(container, { onCue } = {}) {
   const el = document.createElement('div');
@@ -58,7 +59,8 @@ export function createSubtitles(container, { onCue } = {}) {
       const { fadeTime, gap } = config.subtitles;
       t += dt;
       const end = fadeTime * 2 + current.duration;
-      if (current.cue && t >= fadeTime + current.cue.delay) fireCue();
+      const { cue } = current;
+      if (cue && t >= (cue.from === 'start' ? 0 : fadeTime) + (cue.delay ?? 0)) fireCue();
 
       const visible = fadeTime > 0 ? clamp01(Math.min(t, end - t) / fadeTime) : Number(t < end);
       el.style.opacity = String(visible);

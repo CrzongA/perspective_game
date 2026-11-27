@@ -51,7 +51,8 @@
     "fallShrinkTime": 4,
     "fallTerminalSpeed": 10,
     "fallHorizontalDrag": 2.5,
-    "dropAboveCamera": 5
+    "dropAboveCamera": 5,
+    "revealTime": 3
   },
   "subtitles": {
     "fadeTime": 1,

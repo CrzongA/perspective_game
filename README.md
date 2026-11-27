@@ -19,7 +19,7 @@ Levels play in order; scoring advances to the next level `game.respawnDelay` sec
 
 | # | Platform | Controls | Subtitles |
 |---|---|---|---|
-| 1 | Rectangle filling the viewport; ball at ¾ height, hole at ¼, both centered horizontally. | Fixed view, keys push the ball. | "Once, there is a ball." (3 s), "Then, there is a hole." (5 s) |
+| 1 | Rectangle filling the viewport; ball at ¾ height, hole at ¼, both centered horizontally. Ball and hole start hidden; each fades in over `game.revealTime` from the moment its subtitle starts fading in. | Fixed view, keys push the ball. | "Once, there is a ball." (3 s), "Then, there is a hole." (5 s) |
 | 2 | Ring, two ball diameters wide; ball on the left, hole on the right. | Fixed view, keys push the ball. After the first fall, 1 s after "Maybe, it's all about perspective." has faded in: head tracking starts (first detected face is the origin) and tilts the view; keys still push the ball and the tilt does not. | "Sometimes it seems straightforward." (5 s); after the first fall: "Maybe, it's all about perspective." (5 s) |
 | 3 | Grid maze. | Head and keys tilt the view and the slope. | — |
 
@@ -102,6 +102,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `fallTerminalSpeed` | Maximum fall speed of a fallen ball. |
 | | `fallHorizontalDrag` | Exponential damping of a fallen ball's horizontal velocity (1/s). |
 | | `dropAboveCamera` | Height above the camera from which a replacement ball is dropped. |
+| | `revealTime` | Fade-in time of a revealed ball or hole (s). |
 | subtitles | `fadeTime` | Fade-in and fade-out time of each line (s). |
 | | `gap` | Pause after a line fades out before the next starts (s). |
 
@@ -128,6 +129,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 {
   platform: { type: 'grid', cellSize: 2, layout: ['#####', '#S.H#', '#####'] },
   controls: { parallax: false, slope: false, keys: 'force' },
+  hidden: ['ball', 'hole'],
   subtitles: {
     start: [{ text: 'Shown at level start.', duration: 3 }],
     firstFall: [{ text: 'Shown when the first replacement ball drops.', duration: 5, cue: { delay: 1, controls: { parallax: true } } }],
@@ -135,7 +137,9 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 }
 ```
 
-`subtitles` lines are `{ text, duration, cue? }`; a `cue` fires `delay` seconds after its line has fully faded in and applies its `controls`. Event lines queue behind any line still playing.
+`hidden` lists objects (`'ball'`, `'hole'`) that start at opacity 0. `subtitles` lines are `{ text, duration, cue? }`. A `cue` fires `delay` seconds (default 0) after its line has fully faded in, or after its fade-in starts with `from: 'start'`. It applies its `controls` and starts fading in its `reveal` object (`'ball'` or `'hole'`). Event lines queue behind any line still playing.
+
+The ball's shadow fades with it through a dithered (`alphaHash`) shadow-depth material. A hidden hole is covered by a platform-textured disc whose opacity falls as the hole is revealed.
 
 Platform types (top surface at y = 0, centered on the origin):
 

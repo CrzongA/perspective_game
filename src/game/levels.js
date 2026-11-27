@@ -6,10 +6,11 @@ export const levels = [
   {
     platform: { type: 'viewport', height: 14, start: [0.5, 0.75], hole: [0.5, 0.25] },
     controls: DIRECT,
+    hidden: ['ball', 'hole'],
     subtitles: {
       start: [
-        { text: 'Once, there is a ball.', duration: 3 },
-        { text: 'Then, there is a hole.', duration: 5 },
+        { text: 'Once, there is a ball.', duration: 3, cue: { from: 'start', reveal: 'ball' } },
+        { text: 'Then, there is a hole.', duration: 5, cue: { from: 'start', reveal: 'hole' } },
       ],
     },
   },

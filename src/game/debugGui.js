@@ -51,6 +51,7 @@ const RANGES = {
     fallTerminalSpeed: [1, 60, 0.5],
     fallHorizontalDrag: [0, 10, 0.1],
     dropAboveCamera: [0, 50, 0.5],
+    revealTime: [0, 10, 0.1],
   },
   subtitles: {
     fadeTime: [0, 3, 0.05],

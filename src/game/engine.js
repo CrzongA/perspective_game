@@ -93,8 +93,36 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
   holeFloor.receiveShadow = true;
   scene.add(holeFloor);
 
+  // Hole cover: platform-textured disc over the cutout, faded out while the hole is revealed.
+  const holeCoverMaterials = {
+    dots: track(
+      createDotMaterial({ spacing: config.terrain.dotSpacing, radius: config.terrain.dotRadius, transparent: true }),
+    ),
+    plain: track(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true })),
+  };
+  const holeCover = new THREE.Mesh(holeFloorGeometry, holeCoverMaterials.dots);
+  holeCover.receiveShadow = true;
+  scene.add(holeCover);
+  addShadowOverlay(holeCover);
+
   const ballGeometry = track(new THREE.SphereGeometry(1, 48, 32));
-  const ballMaterial = track(new THREE.MeshLambertMaterial({ color: 0xffffff }));
+  const ballMaterial = track(new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true }));
+  /** Ball shadow caster; dithers by `opacity` so the shadow fades with the ball. */
+  const ballDepthMaterial = track(new THREE.MeshDepthMaterial({ alphaHash: true }));
+
+  /** Opacity per revealable object, 0–1; a revealing object rises to 1 over `game.revealTime`. */
+  const hidden = level.hidden ?? [];
+  const reveal = {
+    ball: { value: hidden.includes('ball') ? 0 : 1, active: false },
+    hole: { value: hidden.includes('hole') ? 0 : 1, active: false },
+  };
+  const updateReveal = (dt) => {
+    const time = config.game.revealTime;
+    for (const r of Object.values(reveal)) {
+      if (r.active) r.value = time > 0 ? Math.min(1, r.value + dt / time) : 1;
+    }
+  };
+  const revealOpacity = (name) => THREE.MathUtils.smoothstep(reveal[name].value, 0, 1);
 
   const ambient = new THREE.AmbientLight(0xffffff);
   scene.add(ambient);
@@ -212,7 +240,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     const L = config.lighting;
     const P = config.physics;
 
-    for (const set of [terrainMaterials, groundMaterials]) {
+    for (const set of [terrainMaterials, groundMaterials, holeCoverMaterials]) {
       set.dots.uniforms.uSpacing.value = T.dotSpacing;
       set.dots.uniforms.uRadius.value = T.dotRadius;
       set.plain.color.set(T.plainColor);
@@ -230,11 +258,23 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     holeWall.position.set(platform.hole.x, -P.holeDepth / 2, platform.hole.z);
     holeFloor.scale.set(P.holeRadius, 1, P.holeRadius);
     holeFloor.position.set(platform.hole.x, -P.holeDepth, platform.hole.z);
+
+    const coverOpacity = 1 - revealOpacity('hole');
+    holeCover.visible = coverOpacity > 0;
+    holeCover.material = holeCoverMaterials[T.texture] ?? holeCoverMaterials.dots;
+    holeCoverMaterials.dots.uniforms.uOpacity.value = coverOpacity;
+    holeCoverMaterials.plain.opacity = coverOpacity;
+    holeCover.scale.set(P.holeRadius, 1, P.holeRadius);
+    holeCover.position.set(platform.hole.x, 0, platform.hole.z);
+
+    const ballOpacity = revealOpacity('ball');
+    ballMaterial.opacity = ballOpacity;
+    ballDepthMaterial.opacity = ballOpacity;
     for (const b of balls) {
       const { pos, scale } = b.sim.state;
       b.mesh.position.set(pos.x, pos.y, pos.z);
       b.mesh.scale.setScalar(P.ballRadius * scale);
-      b.mesh.visible = scale > 0;
+      b.mesh.visible = scale > 0 && ballOpacity > 0;
     }
 
     const az = THREE.MathUtils.degToRad(L.sunAzimuthDeg);
@@ -260,7 +300,11 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
   };
   setControls(level.controls);
 
-  const subtitles = createSubtitles(container, { onCue: (cue) => cue.controls && setControls(cue.controls) });
+  const onCue = (cue) => {
+    if (cue.controls) setControls(cue.controls);
+    if (cue.reveal) reveal[cue.reveal].active = true;
+  };
+  const subtitles = createSubtitles(container, { onCue });
   subtitles.play(level.subtitles?.start);
 
   /**
@@ -275,6 +319,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     sim.reset(y);
     const mesh = new THREE.Mesh(ballGeometry, ballMaterial);
     mesh.castShadow = true;
+    mesh.customDepthMaterial = ballDepthMaterial;
     scene.add(mesh);
     const b = { sim, mesh };
     balls.push(b);
@@ -361,6 +406,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
 
     head?.update(dt);
     subtitles.update(dt);
+    updateReveal(dt);
     const keys = input.sample();
     updateTilt(dt, keys);
     updateAccel(keys);
