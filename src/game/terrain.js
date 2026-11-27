@@ -65,7 +65,100 @@ export function buildGroundGeometry({ groundDepth, groundExtent = 400 }) {
  * The top and bottom faces have a circular cutout of `holeRadius` around the hole center.
  */
 export function buildPlatformGeometry(platform, options) {
-  return platform.kind === 'grid' ? buildGridGeometry(platform, options) : buildOutlineGeometry(platform, options);
+  if (platform.kind === 'grid') return buildGridGeometry(platform, options);
+  if (platform.kind === 'path') return buildPathGeometry(platform, options);
+  return buildOutlineGeometry(platform, options);
+}
+
+/** Distance along the path, beyond the hole radius, covered by the flat cutout region around the hole. */
+const PATH_HOLE_REGION = 1;
+
+/**
+ * Track swept along `platform.samples` ({ x, z, h, hw, nx, nz }, a closed loop), `slabThickness` thick.
+ * Samples within `holeRadius + PATH_HOLE_REGION` of the hole must be flat at y = 0; their top and bottom
+ * faces are one polygon with the circular cutout.
+ */
+function buildPathGeometry(platform, { slabThickness, holeRadius }) {
+  const positions = [];
+  const normals = [];
+  const { samples, hole } = platform;
+  const n = samples.length;
+  const at = (i) => samples[((i % n) + n) % n];
+  const edge = (p, side) => [p.x + side * p.nx * p.hw, p.z + side * p.nz * p.hw];
+  const v = new THREE.Vector3();
+  const w = new THREE.Vector3();
+
+  /** Triangle with its face normal turned toward `up` (1: +y, -1: -y). */
+  const tri = (a, b, c, up) => {
+    v.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    w.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    v.cross(w).normalize();
+    if (Math.sign(v.y) !== up) v.negate();
+    positions.push(...a, ...b, ...c);
+    for (let k = 0; k < 3; k++) normals.push(v.x, v.y, v.z);
+  };
+
+  const wall = (a0, a1, b0, b1, nx, nz) => {
+    const verts = [a0, a1, b1, b0];
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      positions.push(...verts[k]);
+      normals.push(nx, 0, nz);
+    }
+  };
+
+  const inHoleRegion = (i) => {
+    const p = at(i);
+    return Math.hypot(p.x - hole.x, p.z - hole.z) < holeRadius + PATH_HOLE_REGION;
+  };
+  let first = 0;
+  while (inHoleRegion(first - 1) && first > -n) first--;
+  let last = first;
+  while (inHoleRegion(last + 1) && last < first + n - 1) last++;
+  const regionSegment = (i) => {
+    const k = ((i - first) % n + n) % n;
+    return k < last - first;
+  };
+
+  for (let i = 0; i < n; i++) {
+    const a = at(i);
+    const b = at(i + 1);
+    const [alx, alz] = edge(a, 1);
+    const [arx, arz] = edge(a, -1);
+    const [blx, blz] = edge(b, 1);
+    const [brx, brz] = edge(b, -1);
+    const aBottom = a.h - slabThickness;
+    const bBottom = b.h - slabThickness;
+
+    if (!regionSegment(i)) {
+      for (const [y0, y1, up] of [[a.h, b.h, 1], [aBottom, bBottom, -1]]) {
+        tri([alx, y0, alz], [blx, y1, blz], [brx, y1, brz], up);
+        tri([alx, y0, alz], [brx, y1, brz], [arx, y0, arz], up);
+      }
+    }
+
+    const nx = (a.nx + b.nx) / 2;
+    const nz = (a.nz + b.nz) / 2;
+    wall([alx, a.h, alz], [blx, b.h, blz], [alx, aBottom, alz], [blx, bBottom, blz], nx, nz);
+    wall([arx, a.h, arz], [brx, b.h, brz], [arx, aBottom, arz], [brx, bBottom, brz], -nx, -nz);
+  }
+
+  const contour = [];
+  for (let i = first; i <= last; i++) contour.push(new THREE.Vector2(...edge(at(i), 1)));
+  for (let i = last; i >= first; i--) contour.push(new THREE.Vector2(...edge(at(i), -1)));
+  const circle = [];
+  for (let i = 0; i < HOLE_SEGMENTS; i++) {
+    const a = (i / HOLE_SEGMENTS) * Math.PI * 2;
+    circle.push(new THREE.Vector2(hole.x + Math.cos(a) * holeRadius, hole.z + Math.sin(a) * holeRadius));
+  }
+  const points = contour.concat(circle);
+  for (const face of THREE.ShapeUtils.triangulateShape(contour, [circle])) {
+    const [p, q, r] = face.map((i) => points[i]);
+    for (const [y, up] of [[0, 1], [-slabThickness, -1]]) {
+      tri([p.x, y, p.y], [q.x, y, q.y], [r.x, y, r.y], up);
+    }
+  }
+
+  return createGeometry(positions, normals);
 }
 
 /** Counter-clockwise loop of Vector2(x, z) from [x, z] pairs. */

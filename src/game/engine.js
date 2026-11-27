@@ -25,7 +25,12 @@ const DEFAULT_CONTROLS = { parallax: true, slope: true, keys: 'tilt' };
  */
 export function startGame(container, level, { onComplete, levelIndex, onSelectLevel } = {}) {
   let aspect = container.clientWidth / container.clientHeight || 1;
-  const platformEnv = () => ({ aspect, ballRadius: config.physics.ballRadius });
+  const platformEnv = () => ({
+    aspect,
+    ballRadius: config.physics.ballRadius,
+    holeRadius: config.physics.holeRadius,
+    slabThickness: config.terrain.slabThickness,
+  });
   let platform = buildPlatform(level.platform, platformEnv());
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -60,7 +65,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     return overlay;
   };
 
-  const terrainOptions = () => ({ ...config.terrain, holeRadius: config.physics.holeRadius });
+  const terrainOptions = () => ({ slabThickness: platform.thickness, holeRadius: config.physics.holeRadius });
   const platformMesh = new THREE.Mesh(buildPlatformGeometry(platform, terrainOptions()), terrainMaterials.dots);
   platformMesh.receiveShadow = true;
   scene.add(platformMesh);

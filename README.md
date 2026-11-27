@@ -21,7 +21,8 @@ Levels play in order; scoring advances to the next level `game.respawnDelay` sec
 |---|---|---|---|
 | 1 | Rectangle filling the viewport; ball at ¾ height, hole at ¼, both centered horizontally. Ball and hole start hidden; each fades in over `game.revealTime` from the moment its subtitle starts fading in. | Fixed view, keys push the ball. | "Once, there is a ball." (3 s), "Then, there is a hole." (5 s) |
 | 2 | Ring, two ball diameters wide; ball on the left, hole on the right. | Fixed view, keys push the ball. After the first fall, 1 s after "Maybe, it's all about perspective." has faded in: head tracking starts (first detected face is the origin) and tilts the view; keys still push the ball and the tilt does not. | "Sometimes it seems straightforward." (5 s); after the first fall: "Maybe, it's all about perspective." (5 s) |
-| 3 | Grid maze. | Head and keys tilt the view and the slope. | — |
+| 3 | Figure-eight track one ball diameter wide; ball at the left end, hole on the right end inside a widened pad. At the crossing one strand rises over the other with a ball diameter plus `clearance` between the slabs; the ramps are part of the track. | Head tilts the view; keys push the ball; the tilt does not move the ball. | — |
+| 4 | Grid maze. | Head and keys tilt the view and the slope. | — |
 
 Subtitles appear centered, inverted against what lies beneath them (`mix-blend-mode: difference`). Each line fades in over `subtitles.fadeTime`, holds for its duration, fades out, then waits `subtitles.gap` before the next.
 
@@ -118,7 +119,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | `src/game/config.json` | Saved tuning parameters. |
 | `src/game/config.js` | Live `config` object, `saveConfig()`, `persistedConfig`. |
 | `src/game/debugGui.js` | lil-gui debug panel. |
-| `src/game/levels.js` | `levels` and `buildPlatform(def, { aspect, ballRadius })`. |
+| `src/game/levels.js` | `levels` and `buildPlatform(def, env)`. |
 | `src/game/terrain.js` | Floating platform and ground plane geometry; world-space dot shader. |
 | `src/game/physics.js` | `createBall(getPlatform)` → `{ state, reset(y?), step(dt, accel) }`; `reset(y)` places the ball at rest above the start point at height `y`. Control acceleration, friction, sphere-vs-platform collisions, free fall, hole rim/wall/floor collisions. `state.sunk` is `'goal'`, `'fell'` or `null`. |
 | `src/game/input.js` | `createInput(sources)` and the keyboard source. |
@@ -142,15 +143,28 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 
 The ball's shadow fades with it through a dithered (`alphaHash`) shadow-depth material. A hidden hole is covered by a platform-textured disc whose opacity falls as the hole is revealed.
 
-Platform types (top surface at y = 0, centered on the origin):
+Platform types (centered on the origin; flat types have their top at y = 0):
 
 | `type` | Fields | Shape |
 |---|---|---|
+| `figure8` | `size`, `clearance`, `flat`, `thickness?` | Lemniscate track of half-width `size`, `2 · ballRadius` wide, `thickness` thick (default `terrain.slabThickness`). Start on the left end, hole on the right end in a pad of radius `holeRadius + 0.35`. Height is `±(thickness + 2 · ballRadius + clearance) / 2 · smoothstep((|sin t| − flat) / (1 − flat))`: 0 near both ends, highest and lowest at the crossing. |
 | `grid` | `cellSize`, `layout` | Square cells: `#` empty, `.` platform, `S` start, `H` hole. Cells outside the layout are empty. |
 | `viewport` | `height`, `start: [u, v]`, `hole: [u, v]` | Rectangle `height` tall that exactly fills the view, rebuilt on resize. `u`, `v` are fractions of width (left → right) and height (top → bottom). |
 | `ring` | `radius`, `start`, `hole` | Ring with centerline `radius` and width `4 · ballRadius`. `start` and `hole` are degrees on the centerline from screen-right toward screen-down. |
 
-A platform from `buildPlatform` has `width`, `depth`, `start`, `hole`, `contains(x, z)` and `forEachClosest(pos, visit(x, z))` (closest platform points in the horizontal plane, for slab collisions); `fill: true` frames the view to the platform exactly.
+`buildPlatform(def, { aspect, ballRadius, holeRadius, slabThickness })` returns a platform with:
+
+| Member | Meaning |
+|---|---|
+| `width`, `depth` | Horizontal bounds. |
+| `start`, `hole` | `{ x, z }`; the hole's top is at y = 0. |
+| `thickness`, `bottom` | Slab thickness; lowest slab y (a ball fully below it is falling off). |
+| `surfaceAt(x, z, maxTop)` | Highest surface top at or below `maxTop` at (x, z), as `{ h, gx, gz }` (height and its gradient), or `null`. |
+| `forEachClosest(pos, visit(x, y, z))` | Closest slab points to `pos`, for sphere collisions. |
+| `kind` | Geometry builder: `grid`, `outline` or `path`. |
+| `fill` | `true`: the view is framed to the platform exactly. |
+
+While supported, the ball sits on `surfaceAt` with a step-up tolerance of half its radius, so on overlapping strands it stays on the one it is rolling on. It accelerates by the control force plus `−gravity · ∇h / (1 + |∇h|²)` along slopes.
 
 ### Input sources
 

@@ -1,15 +1,14 @@
 import { config } from './config.js';
 
 const P = config.physics;
-const T = config.terrain;
 
 /**
- * Ball simulation on the floating platform returned by `getPlatform()` (top at y = 0): horizontal force while supported,
+ * Ball simulation on the floating platform returned by `getPlatform()`: control and slope force while supported,
  * free fall with sphere-vs-slab collisions off the edges, and a cylindrical goal hole
- * (rim, wall and floor at y = -holeDepth).
+ * (top at y = 0, rim, wall and floor at y = -holeDepth).
  * `state.sunk` is 'goal' once the ball touches the hole floor, 'fell' once its fall-off shrink completes, else null.
- * `state.fallTime` counts seconds since the ball dropped fully below the platform outside the hole (null before);
- * `state.scale` (1 → 0 over `game.fallShrinkTime`) is the render scale for that fall.
+ * `state.fallTime` counts seconds since the ball dropped fully below the platform's `bottom` outside the hole
+ * (null before); `state.scale` (1 → 0 over `game.fallShrinkTime`) is the render scale for that fall.
  */
 export function createBall(getPlatform) {
   const state = {
@@ -38,13 +37,25 @@ export function createBall(getPlatform) {
     return Math.hypot(state.pos.x - hole.x, state.pos.z - hole.z);
   };
 
-  const overSolidTop = () => getPlatform().contains(state.pos.x, state.pos.z) && holeOffset() >= P.holeRadius;
+  /**
+   * Platform surface ({ h, gx, gz }) under the ball with its top at most `stepUp` above the ball's bottom,
+   * or null over empty space or the hole.
+   */
+  const surfaceUnder = (stepUp = P.ballRadius * 0.5) => {
+    if (holeOffset() < P.holeRadius) return null;
+    const { pos } = state;
+    return getPlatform().surfaceAt(pos.x, pos.z, pos.y - P.ballRadius + stepUp);
+  };
 
-  const isSupported = () =>
-    overSolidTop() &&
-    state.vel.y <= 0 &&
-    state.pos.y > P.ballRadius * 0.5 &&
-    state.pos.y <= P.ballRadius + 1e-4;
+  const isSupported = () => {
+    const s = surfaceUnder();
+    return (
+      s !== null &&
+      state.vel.y <= 0 &&
+      state.pos.y > s.h + P.ballRadius * 0.5 &&
+      state.pos.y <= s.h + P.ballRadius + 1e-4
+    );
+  };
 
   /** Bounce speed below which a landing comes to rest. */
   const LANDING_REST_SPEED = 2;
@@ -69,8 +80,7 @@ export function createBall(getPlatform) {
     if (holeOffset() < P.holeRadius) return;
     const { pos } = state;
     const radius = P.ballRadius;
-    getPlatform().forEachClosest(pos, (nx, nz) => {
-      const ny = Math.min(Math.max(pos.y, -T.slabThickness), 0);
+    getPlatform().forEachClosest(pos, (nx, ny, nz) => {
       const dx = pos.x - nx;
       const dy = pos.y - ny;
       const dz = pos.z - nz;
@@ -124,39 +134,49 @@ export function createBall(getPlatform) {
     vel.z *= k;
   };
 
+  /** Rolls along the surface: control force plus the horizontal part of gravity along the slope. */
   const stepSupported = (dt, accel) => {
     const { pos, vel } = state;
-    vel.x += accel.x * dt;
-    vel.z += accel.z * dt;
+    const s = surfaceUnder();
+    const k = P.gravity / (1 + s.gx * s.gx + s.gz * s.gz);
+    vel.x += (accel.x - s.gx * k) * dt;
+    vel.z += (accel.z - s.gz * k) * dt;
     vel.y = 0;
     applyFriction(dt);
     pos.x += vel.x * dt;
     pos.z += vel.z * dt;
-    pos.y = P.ballRadius;
+    const next = surfaceUnder();
+    if (next) pos.y = next.h + P.ballRadius;
   };
 
   const stepFree = (dt) => {
     const { pos, vel } = state;
-    const prevY = pos.y;
+    const prevBottom = pos.y - P.ballRadius;
     vel.y -= P.gravity * dt;
     pos.x += vel.x * dt;
     pos.y += vel.y * dt;
     pos.z += vel.z * dt;
 
-    if (prevY >= P.ballRadius && pos.y < P.ballRadius && overSolidTop()) {
-      pos.y = P.ballRadius;
+    const landing = surfaceUnder(prevBottom - (pos.y - P.ballRadius) + 1e-6);
+    if (landing && prevBottom >= landing.h && pos.y - P.ballRadius < landing.h) {
+      pos.y = landing.h + P.ballRadius;
       vel.y = vel.y < -LANDING_REST_SPEED ? -vel.y * P.restitution : 0;
     }
 
     collideSlab();
     collideHole(dt);
 
-    if (overSolidTop() && pos.y > P.ballRadius * 0.5 && pos.y < P.ballRadius) {
-      pos.y = P.ballRadius;
+    const s = surfaceUnder();
+    if (s && pos.y > s.h + P.ballRadius * 0.5 && pos.y < s.h + P.ballRadius) {
+      pos.y = s.h + P.ballRadius;
       vel.y = 0;
     }
 
-    if (state.fallTime === null && pos.y + P.ballRadius < -T.slabThickness && holeOffset() >= P.holeRadius) {
+    if (
+      state.fallTime === null &&
+      pos.y + P.ballRadius < getPlatform().bottom &&
+      holeOffset() >= P.holeRadius
+    ) {
       state.fallTime = 0;
     }
     if (state.fallTime !== null) stepFallingOff(dt);
@@ -180,7 +200,7 @@ export function createBall(getPlatform) {
   return {
     state,
     reset,
-    /** Advances by `dt`; `accel` ({ x, z }) is the horizontal acceleration applied while on the platform. */
+    /** Advances by `dt`; `accel` ({ x, z }) is the horizontal control acceleration applied while on the platform. */
     step(dt, accel) {
       if (state.sunk === 'fell') return;
       if (isSupported()) stepSupported(dt, accel);
