@@ -16,23 +16,23 @@
     "keyboardEase": 6
   },
   "terrain": {
-    "groundDepth": 4,
+    "groundDepth": 8,
     "slabThickness": 1.4,
     "texture": "plain",
-    "plainColor": "#f5f5f5",
+    "plainColor": "#ffffff",
     "dotSpacing": 1.11,
     "dotRadius": 0.06
   },
   "camera": {
     "maxTiltDeg": 15,
-    "viewMargin": 1.12,
-    "pivotDepth": 0.5
+    "viewMargin": 1.06,
+    "pivotDepth": 0.83
   },
   "head": {
     "gain": 2.1,
     "neutralX": 0.5,
     "neutralY": 0.45,
-    "smoothing": 10,
+    "smoothing": 40,
     "invertX": false,
     "invertY": false
   },
