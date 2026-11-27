@@ -1,3 +1,5 @@
+import wadingUrl from '../../wading.mp3';
+
 /** Control scheme where WASD / arrow keys push the ball directly and the view stays fixed. */
 const DIRECT = { parallax: false, slope: false, keys: 'force' };
 
@@ -10,7 +12,7 @@ export const levels = [
     hidden: ['ball', 'hole'],
     subtitles: {
       start: [
-        { text: 'Once, there was a ball.', duration: 3, cue: { from: 'start', reveal: 'ball' } },
+        { text: 'Once, there was a ball.', duration: 3, cue: { from: 'start', reveal: 'ball', music: wadingUrl } },
         { text: 'Then, there was a hole.', duration: 5, cue: { from: 'start', reveal: 'hole' } },
       ],
     },

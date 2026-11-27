@@ -46,6 +46,10 @@ A level's time runs from its switch-in (the start of the fade back from white) u
 
 Subtitles appear centered, inverted against what lies beneath them (`mix-blend-mode: difference`). Each line fades in over `subtitles.fadeTime`, holds for its duration, fades out, then waits `subtitles.gap` before the next.
 
+## Music
+
+`wading.mp3` loops as the background music from the moment level 1's first subtitle starts fading in. It keeps playing across screen changes, and later visits to level 1 do not restart it. If the browser blocks autoplay, it starts on the first key press, click or tap.
+
 ## Controls
 
 A level's `controls` sets the control scheme; subtitle cues can change it mid-level.
@@ -147,6 +151,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | `src/game/props.js` | `createProps()` → `{ bodies, add({ x, z, hx, hz, ...data }), setBounds(width, depth), step(dt, ballState) }`. Rigid boxes in the ground plane: friction, box–box (separating axis) and ball–box impulses, edge confinement. |
 | `src/game/engine.js` | `startGame(container, level, { onComplete?, onStep?, onFrame? })` → disposer. `onStep(dt, ballState)` runs after each fixed step; `onFrame({ platform, toScreen(x, y, z), reveal(name) })` runs each frame after the camera is placed, `toScreen` giving container pixels and `reveal` fading in `'ball'` or `'hole'`. Scene, control scheme, tilt vector, orthographic camera rig, slope and key forces, fixed-step loop (120 Hz), respawn, subtitle events. `onComplete()` fires once after scoring; without it the ball respawns. |
 | `src/game/subtitles.js` | `createSubtitles(container, { onCue })` → `{ play(lines), update(dt), dispose() }`. |
+| `src/game/music.js` | `playMusic(src)` loops `src` as the background music; calls after the first have no effect. |
 | `src/game/config.json` | Saved tuning parameters. |
 | `src/game/config.js` | Live `config` object, `saveConfig()`, `persistedConfig`. |
 | `src/game/debugGui.js` | lil-gui debug panel. |
@@ -173,11 +178,11 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 
 `backdrop: 'white'` (optional) renders a white background and an unlit white platform that receives shadows through the shadow-only overlay, with no ground plane.
 
-`cues` (optional) lists cues `{ at, controls?, reveal? }` fired `at` seconds after the level starts.
+`cues` (optional) lists cues `{ at, controls?, reveal?, music? }` fired `at` seconds after the level starts.
 
 `name` labels the level on the results page.
 
-`hidden` lists objects (`'ball'`, `'hole'`) that start at opacity 0. `subtitles` lines are `{ text, duration, cue? }`. A `cue` fires `delay` seconds (default 0) after its line has fully faded in, or after its fade-in starts with `from: 'start'`. It applies its `controls` and starts fading in its `reveal` object (`'ball'` or `'hole'`). Event lines queue behind any line still playing.
+`hidden` lists objects (`'ball'`, `'hole'`) that start at opacity 0. `subtitles` lines are `{ text, duration, cue? }`. A `cue` fires `delay` seconds (default 0) after its line has fully faded in, or after its fade-in starts with `from: 'start'`. It applies its `controls` starts fading in its `reveal` object (`'ball'` or `'hole'`) and passes its `music` (audio URL) to `playMusic`. Event lines queue behind any line still playing.
 
 The ball's shadow fades with it through a dithered (`alphaHash`) shadow-depth material. A hidden hole is covered by a platform-textured disc whose opacity falls as the hole is revealed.
 

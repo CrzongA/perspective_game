@@ -7,6 +7,7 @@ import { createInput, createKeyboardSource } from './input.js';
 import { createHeadTracker } from './headTracker.js';
 import { createDebugGui } from './debugGui.js';
 import { createSubtitles } from './subtitles.js';
+import { playMusic } from './music.js';
 
 const FIXED_DT = 1 / 120;
 const CAMERA_DISTANCE = 60;
@@ -319,6 +320,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
   const onCue = (cue) => {
     if (cue.controls) setControls(cue.controls);
     if (cue.reveal) reveal[cue.reveal].active = true;
+    if (cue.music) playMusic(cue.music);
   };
   const subtitles = createSubtitles(container, { onCue });
   subtitles.play(level.subtitles?.start);
