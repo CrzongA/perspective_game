@@ -11,6 +11,22 @@ npm run dev:mobile   # LAN, self-signed HTTPS (camera access on phones requires 
 npm run build
 ```
 
+### Deploying with Caddy
+
+`Caddyfile` serves `dist/` over HTTPS for the domain in `DOMAIN`, with a certificate obtained automatically by Caddy. The domain's DNS must point at the server, and ports 80 and 443 must be reachable.
+
+```sh
+npm run build
+DOMAIN=game.example.com caddy run --config Caddyfile
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DOMAIN` | — | Public hostname. |
+| `SITE_ROOT` | `./dist` | Directory served. |
+
+Files under `/assets/` are served with a one-year immutable cache.
+
 Head tracking loads the MediaPipe BlazeFace model from `storage.googleapis.com` at startup and needs camera permission.
 
 ## Levels

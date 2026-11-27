@@ -1,0 +1,11 @@
+# Serves the production build over HTTPS with an automatic Let's Encrypt certificate.
+# DOMAIN: public hostname, e.g. game.example.com. SITE_ROOT: build output directory.
+{$DOMAIN} {
+	root * {$SITE_ROOT:./dist}
+	encode zstd gzip
+	file_server
+
+	@hashed path /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	header Strict-Transport-Security "max-age=31536000"
+}
