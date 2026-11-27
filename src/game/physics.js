@@ -4,14 +4,14 @@ const P = config.physics;
 const T = config.terrain;
 
 /**
- * Ball simulation on a floating platform (top at y = 0): slope force while supported,
+ * Ball simulation on the floating platform returned by `getPlatform()` (top at y = 0): horizontal force while supported,
  * free fall with sphere-vs-slab collisions off the edges, and a cylindrical goal hole
  * (rim, wall and floor at y = -holeDepth).
  * `state.sunk` is 'goal' once the ball touches the hole floor, 'fell' once its fall-off shrink completes, else null.
  * `state.fallTime` counts seconds since the ball dropped fully below the platform outside the hole (null before);
  * `state.scale` (1 → 0 over `game.fallShrinkTime`) is the render scale for that fall.
  */
-export function createBall(grid) {
+export function createBall(getPlatform) {
   const state = {
     pos: { x: 0, y: 0, z: 0 },
     vel: { x: 0, y: 0, z: 0 },
@@ -19,13 +19,13 @@ export function createBall(grid) {
     fallTime: null,
     scale: 1,
   };
-  const holeCell = grid.cellAt(grid.hole.x, grid.hole.z);
 
-  /** Places the ball at rest above the start cell, with its center at height `y` (default: resting on the platform). */
+  /** Places the ball at rest above the start point, with its center at height `y` (default: resting on the platform). */
   const reset = (y = P.ballRadius) => {
-    state.pos.x = grid.start.x;
+    const { start } = getPlatform();
+    state.pos.x = start.x;
     state.pos.y = y;
-    state.pos.z = grid.start.z;
+    state.pos.z = start.z;
     state.vel.x = state.vel.y = state.vel.z = 0;
     state.sunk = null;
     state.fallTime = null;
@@ -33,12 +33,12 @@ export function createBall(grid) {
   };
 
   /** Horizontal distance from the ball center to the hole axis. */
-  const holeOffset = () => Math.hypot(state.pos.x - grid.hole.x, state.pos.z - grid.hole.z);
-
-  const overSolidTop = () => {
-    const { r, c } = grid.cellAt(state.pos.x, state.pos.z);
-    return grid.isWalkable(r, c) && holeOffset() >= P.holeRadius;
+  const holeOffset = () => {
+    const { hole } = getPlatform();
+    return Math.hypot(state.pos.x - hole.x, state.pos.z - hole.z);
   };
+
+  const overSolidTop = () => getPlatform().contains(state.pos.x, state.pos.z) && holeOffset() >= P.holeRadius;
 
   const isSupported = () =>
     overSolidTop() &&
@@ -64,49 +64,39 @@ export function createBall(grid) {
     }
   };
 
-  /** Sphere vs platform cell boxes; the hole cell is skipped while the ball is inside the hole cylinder. */
+  /** Sphere vs the platform slab; skipped while the ball is inside the hole cylinder. */
   const collideSlab = () => {
+    if (holeOffset() < P.holeRadius) return;
     const { pos } = state;
     const radius = P.ballRadius;
-    const s = grid.cellSize;
-    const insideHole = holeOffset() < P.holeRadius;
-    const { r: cr, c: cc } = grid.cellAt(pos.x, pos.z);
-
-    for (let r = cr - 1; r <= cr + 1; r++) {
-      for (let c = cc - 1; c <= cc + 1; c++) {
-        if (!grid.isWalkable(r, c)) continue;
-        if (insideHole && r === holeCell.r && c === holeCell.c) continue;
-        const x0 = grid.originX + c * s;
-        const z0 = grid.originZ + r * s;
-        const nx = Math.min(Math.max(pos.x, x0), x0 + s);
-        const ny = Math.min(Math.max(pos.y, -T.slabThickness), 0);
-        const nz = Math.min(Math.max(pos.z, z0), z0 + s);
-        const dx = pos.x - nx;
-        const dy = pos.y - ny;
-        const dz = pos.z - nz;
-        const d = Math.hypot(dx, dy, dz);
-        if (d >= radius || d < 1e-6) continue;
-        resolve(dx / d, dy / d, dz / d, radius - d);
-      }
-    }
+    getPlatform().forEachClosest(pos, (nx, nz) => {
+      const ny = Math.min(Math.max(pos.y, -T.slabThickness), 0);
+      const dx = pos.x - nx;
+      const dy = pos.y - ny;
+      const dz = pos.z - nz;
+      const d = Math.hypot(dx, dy, dz);
+      if (d >= radius || d < 1e-6) return;
+      resolve(dx / d, dy / d, dz / d, radius - d);
+    });
   };
 
   /** Sphere vs the hole rim edge, inner wall and floor. */
   const collideHole = (dt) => {
     const { pos, vel } = state;
+    const { hole } = getPlatform();
     const radius = P.ballRadius;
     const R = P.holeRadius;
-    const hx = pos.x - grid.hole.x;
-    const hz = pos.z - grid.hole.z;
+    const hx = pos.x - hole.x;
+    const hz = pos.z - hole.z;
     const off = Math.hypot(hx, hz);
     if (off >= R) return;
     const ux = off > 1e-6 ? hx / off : 1;
     const uz = off > 1e-6 ? hz / off : 0;
 
     if (pos.y >= 0) {
-      const rx = pos.x - (grid.hole.x + ux * R);
+      const rx = pos.x - (hole.x + ux * R);
       const ry = pos.y;
-      const rz = pos.z - (grid.hole.z + uz * R);
+      const rz = pos.z - (hole.z + uz * R);
       const d = Math.hypot(rx, ry, rz);
       if (d < radius && d > 1e-6) resolve(rx / d, ry / d, rz / d, radius - d);
     } else if (off > R - radius) {
@@ -190,7 +180,7 @@ export function createBall(grid) {
   return {
     state,
     reset,
-    /** Advances by `dt`; `accel` ({ x, z }) is the slope acceleration applied while on the platform. */
+    /** Advances by `dt`; `accel` ({ x, z }) is the horizontal acceleration applied while on the platform. */
     step(dt, accel) {
       if (state.sunk === 'fell') return;
       if (isSupported()) stepSupported(dt, accel);

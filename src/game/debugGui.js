@@ -1,5 +1,6 @@
 import GUI from 'lil-gui';
 import { config, persistedConfig, saveConfig, assignConfig } from './config.js';
+import { levels } from './levels.js';
 
 /** Controller ranges per config group: [min, max, step]. Booleans need no entry. */
 const RANGES = {
@@ -17,6 +18,7 @@ const RANGES = {
     deadZoneDeg: [0, 15, 0.5],
     keyboardTilt: [0, 1, 0.01],
     keyboardEase: [0.5, 30, 0.5],
+    keyForce: [0, 40, 0.5],
   },
   terrain: {
     groundDepth: [0.5, 20, 0.25],
@@ -50,6 +52,10 @@ const RANGES = {
     fallHorizontalDrag: [0, 10, 0.1],
     dropAboveCamera: [0, 50, 0.5],
   },
+  subtitles: {
+    fadeTime: [0, 3, 0.05],
+    gap: [0, 3, 0.05],
+  },
 };
 
 /** Dropdown choices per config group. String values starting with '#' get a color picker. */
@@ -71,13 +77,27 @@ const addController = (folder, group, values, key) => {
 const TOGGLE_KEY = 'Backquote';
 const FLASH_MS = 1500;
 
+/** Panel visibility, shared by successive panels; starts from `?debug` in the URL. */
+let visible = new URLSearchParams(window.location.search).has('debug');
+
+/** Level dropdown choices: label → level index. */
+const levelOptions = () =>
+  Object.fromEntries(levels.map((l, i) => [`${i + 1} · ${l.platform.type}`, i]));
+
 /**
  * Debug panel for every value in `config`. Hidden unless the URL has `?debug`; ` (backquote) toggles it.
  * `onChange(group, key)` fires after any edit; `getFace()` returns the head tracker's current face position.
+ * `onSelectLevel(index)` fires when another level is picked; `levelIndex` is the current one.
  */
-export function createDebugGui({ onChange, getFace, onRespawn }) {
+export function createDebugGui({ onChange, getFace, onRespawn, levelIndex, onSelectLevel }) {
   const gui = new GUI({ title: 'perspective · debug' });
   gui.domElement.style.zIndex = '10';
+
+  if (onSelectLevel) {
+    gui
+      .add({ level: levelIndex }, 'level', levelOptions())
+      .onChange((index) => index !== levelIndex && onSelectLevel(index));
+  }
 
   for (const [group, values] of Object.entries(config)) {
     const folder = gui.addFolder(group);
@@ -128,7 +148,6 @@ export function createDebugGui({ onChange, getFace, onRespawn }) {
   gui.add(actions, 'revert').name('revert to saved');
   gui.add(actions, 'respawn').name('respawn ball');
 
-  let visible = new URLSearchParams(window.location.search).has('debug');
   gui.show(visible);
 
   const onKey = (e) => {

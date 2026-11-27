@@ -13,18 +13,36 @@ npm run build
 
 Head tracking loads the MediaPipe BlazeFace model from `storage.googleapis.com` at startup and needs camera permission.
 
+## Levels
+
+Levels play in order; scoring advances to the next level `game.respawnDelay` seconds after the ball touches the hole floor (the last level respawns the ball instead). `?level=N` (1-based) starts at level N.
+
+| # | Platform | Controls | Subtitles |
+|---|---|---|---|
+| 1 | Rectangle filling the viewport; ball at ¾ height, hole at ¼, both centered horizontally. | Fixed view, keys push the ball. | "Once, there is a ball." (3 s), "Then, there is a hole." (5 s) |
+| 2 | Ring, two ball diameters wide; ball on the left, hole on the right. | Fixed view, keys push the ball. After the first fall, 1 s after "Maybe, it's all about perspective." has faded in: head tracking starts (first detected face is the origin) and tilts the view; keys still push the ball and the tilt does not. | "Sometimes it seems straightforward." (5 s); after the first fall: "Maybe, it's all about perspective." (5 s) |
+| 3 | Grid maze. | Head and keys tilt the view and the slope. | — |
+
+Subtitles appear centered, inverted against what lies beneath them (`mix-blend-mode: difference`). Each line fades in over `subtitles.fadeTime`, holds for its duration, fades out, then waits `subtitles.gap` before the next.
+
 ## Controls
 
-A single tilt vector (unit disc) drives both the camera and the ball:
+A level's `controls` sets the control scheme; subtitle cues can change it mid-level.
 
-- Head movement sets the tilt directly.
-- WASD / arrow keys add an eased tilt (`control.keyboardTilt`) that rolls the ball in the key's direction.
+| Key | Values | Effect |
+|---|---|---|
+| `parallax` | boolean | The view tilts with the tilt vector. Head tracking (and the camera permission request) starts the first time it is enabled. |
+| `slope` | boolean | The tilt vector slopes the world, rolling the ball. |
+| `keys` | `'tilt'` | WASD / arrow keys add an eased tilt (`control.keyboardTilt`) to the tilt vector. |
+| | `'force'` | WASD / arrow keys accelerate the ball directly at `control.keyForce` in the key's screen direction. |
 
-The camera looks straight down through an oblique (sheared) orthographic projection: the anchor plane stays fixed on screen and other depths shift by up to `tan(camera.maxTiltDeg)` per unit of height above it, per axis. The ball, while on the platform, accelerates at `gravity · sin(tilt angle − deadZone) · tiltForce` away from the camera's horizontal offset (toward it with `control.invertForce`), as if the world were tilted so the camera looks straight down.
+The tilt vector (unit disc) is the head offset (while `parallax` is on) plus the keyboard tilt (with `keys: 'tilt'`). Omitted keys default to `{ parallax: true, slope: true, keys: 'tilt' }`.
+
+The camera looks straight down through an oblique (sheared) orthographic projection: the anchor plane stays fixed on screen and other depths shift by up to `tan(camera.maxTiltDeg)` per unit of height above it, per axis. With `slope`, the ball, while on the platform, accelerates at `gravity · sin(tilt angle − deadZone) · tiltForce` away from the camera's horizontal offset (toward it with `control.invertForce`), as if the world were tilted so the camera looks straight down.
 
 The goal hole is a cylindrical cutout in the platform (`holeRadius`, `holeDepth`) with a white floor. The ball tips over its rim, collides with its wall, and scores on touching the floor; a fast ball can roll over it. Once the ball is entirely below the platform (outside the hole), its horizontal velocity decays at `game.fallHorizontalDrag`, its fall speed is capped at `game.fallTerminalSpeed`, and it shrinks to nothing over `game.fallShrinkTime`. The ground plane is a backdrop drawn without depth writes, so it never hides the falling ball.
 
-When the controlled ball falls below `terrain.groundDepth` (or finishes shrinking first), a new ball is dropped onto the start cell from `game.dropAboveCamera` above the camera and takes control immediately; it lands with `physics.restitution` bounces. The fallen ball keeps falling and shrinking until its shrink completes, then is removed. After scoring, the ball respawns resting on the start cell `respawnDelay` seconds after touching the hole floor.
+When the controlled ball falls below `terrain.groundDepth` (or finishes shrinking first), a new ball is dropped onto the start point from `game.dropAboveCamera` above the camera and takes control immediately; it lands with `physics.restitution` bounces. The fallen ball keeps falling and shrinking until its shrink completes, then is removed.
 
 ## Shadows
 
@@ -36,6 +54,7 @@ Open with `?debug` in the URL (e.g. `http://localhost:5173/?debug`) or toggle wi
 
 | Action | Effect |
 |---|---|
+| level | Restarts the game at the selected level. The panel stays open across the switch. |
 | save | Dev server: writes current values to `src/game/config.json`. Production build: downloads `config.json`. |
 | revert to saved | Restores the last saved values. |
 | respawn ball | Resets the ball to the start. |
@@ -59,6 +78,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `invertForce` | Ball rolls toward the camera offset instead of away from it. |
 | | `keyboardTilt` | Tilt added by a held key, as a fraction of full tilt. |
 | | `keyboardEase` | Easing rate of the keyboard tilt (1/s). |
+| | `keyForce` | Ball acceleration from a held key with `keys: 'force'` (units/s²). |
 | terrain | `groundDepth` | Distance from the platform top down to the ground plane. |
 | | `slabThickness` | Platform thickness. |
 | | `texture` | `dots`: unlit world-space dot grid. `plain`: solid `plainColor` with Lambert shading from the ambient and sun lights. |
@@ -82,36 +102,50 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `fallTerminalSpeed` | Maximum fall speed of a fallen ball. |
 | | `fallHorizontalDrag` | Exponential damping of a fallen ball's horizontal velocity (1/s). |
 | | `dropAboveCamera` | Height above the camera from which a replacement ball is dropped. |
+| subtitles | `fadeTime` | Fade-in and fade-out time of each line (s). |
+| | `gap` | Pause after a line fades out before the next starts (s). |
 
 ## Structure
 
 | File | Contents |
 |---|---|
-| `src/game/Game.jsx` | React component; mounts the engine for a `level` prop. |
-| `src/game/engine.js` | `startGame(container, level)` → disposer. Scene, tilt vector, orthographic camera rig, slope force, fixed-step loop (120 Hz), respawn. |
+| `src/App.jsx` | Level sequence; `?level=N` start. |
+| `src/game/Game.jsx` | React component; mounts the engine for `level` and `onComplete` props. |
+| `src/game/engine.js` | `startGame(container, level, { onComplete? })` → disposer. Scene, control scheme, tilt vector, orthographic camera rig, slope and key forces, fixed-step loop (120 Hz), respawn, subtitle events. `onComplete()` fires once after scoring; without it the ball respawns. |
+| `src/game/subtitles.js` | `createSubtitles(container, { onCue })` → `{ play(lines), update(dt), dispose() }`. |
 | `src/game/config.json` | Saved tuning parameters. |
 | `src/game/config.js` | Live `config` object, `saveConfig()`, `persistedConfig`. |
 | `src/game/debugGui.js` | lil-gui debug panel. |
-| `src/game/levels.js` | Level definitions and `parseLevel(level)`. |
+| `src/game/levels.js` | `levels` and `buildPlatform(def, { aspect, ballRadius })`. |
 | `src/game/terrain.js` | Floating platform and ground plane geometry; world-space dot shader. |
-| `src/game/physics.js` | `createBall(grid)` → `{ state, reset(y?), step(dt, accel) }`; `reset(y)` places the ball at rest above the start cell at height `y`. Slope acceleration, friction, sphere-vs-platform collisions, free fall, hole rim/wall/floor collisions. `state.sunk` is `'goal'`, `'fell'` or `null`. |
+| `src/game/physics.js` | `createBall(getPlatform)` → `{ state, reset(y?), step(dt, accel) }`; `reset(y)` places the ball at rest above the start point at height `y`. Control acceleration, friction, sphere-vs-platform collisions, free fall, hole rim/wall/floor collisions. `state.sunk` is `'goal'`, `'fell'` or `null`. |
 | `src/game/input.js` | `createInput(sources)` and the keyboard source. |
 | `src/game/headTracker.js` | `createHeadTracker()` → `{ offset: {x, y}, face, update(dt), dispose() }`, offsets in [-1, 1]. |
 
-### Levels
+### Level definitions
 
 ```js
 {
-  cellSize: 2,      // world units per grid cell
-  layout: [         // '#' empty, '.' platform, 'S' start, 'H' hole
-    '#####',
-    '#S.H#',
-    '#####',
-  ],
+  platform: { type: 'grid', cellSize: 2, layout: ['#####', '#S.H#', '#####'] },
+  controls: { parallax: false, slope: false, keys: 'force' },
+  subtitles: {
+    start: [{ text: 'Shown at level start.', duration: 3 }],
+    firstFall: [{ text: 'Shown when the first replacement ball drops.', duration: 5, cue: { delay: 1, controls: { parallax: true } } }],
+  },
 }
 ```
 
-The platform top is at y = 0. Cells outside the layout are empty.
+`subtitles` lines are `{ text, duration, cue? }`; a `cue` fires `delay` seconds after its line has fully faded in and applies its `controls`. Event lines queue behind any line still playing.
+
+Platform types (top surface at y = 0, centered on the origin):
+
+| `type` | Fields | Shape |
+|---|---|---|
+| `grid` | `cellSize`, `layout` | Square cells: `#` empty, `.` platform, `S` start, `H` hole. Cells outside the layout are empty. |
+| `viewport` | `height`, `start: [u, v]`, `hole: [u, v]` | Rectangle `height` tall that exactly fills the view, rebuilt on resize. `u`, `v` are fractions of width (left → right) and height (top → bottom). |
+| `ring` | `radius`, `start`, `hole` | Ring with centerline `radius` and width `4 · ballRadius`. `start` and `hole` are degrees on the centerline from screen-right toward screen-down. |
+
+A platform from `buildPlatform` has `width`, `depth`, `start`, `hole`, `contains(x, z)` and `forEachClosest(pos, visit(x, z))` (closest platform points in the horizontal plane, for slab collisions); `fill: true` frames the view to the platform exactly.
 
 ### Input sources
 

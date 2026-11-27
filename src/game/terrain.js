@@ -55,10 +55,72 @@ export function buildGroundGeometry({ groundDepth, groundExtent = 400 }) {
 }
 
 /**
- * Builds the floating platform (top at y = 0, `slabThickness` thick) for a parsed level.
- * The hole cell's top and bottom faces have a circular cutout of `holeRadius` around the hole center.
+ * Builds the floating platform (top at y = 0, `slabThickness` thick) for a platform from `buildPlatform`.
+ * The top and bottom faces have a circular cutout of `holeRadius` around the hole center.
  */
-export function buildPlatformGeometry(grid, { slabThickness, holeRadius }) {
+export function buildPlatformGeometry(platform, options) {
+  return platform.kind === 'grid' ? buildGridGeometry(platform, options) : buildOutlineGeometry(platform, options);
+}
+
+/** Counter-clockwise loop of Vector2(x, z) from [x, z] pairs. */
+const toLoop = (pairs) => {
+  const loop = pairs.map(([x, z]) => new THREE.Vector2(x, z));
+  return THREE.ShapeUtils.isClockWise(loop) ? loop.reverse() : loop;
+};
+
+/** Slab from `platform.outline` ({ outer, holes } as [x, z] loops), with flat-shaded side walls. */
+function buildOutlineGeometry(platform, { slabThickness, holeRadius }) {
+  const positions = [];
+  const normals = [];
+  const b = -slabThickness;
+  const { hole } = platform;
+
+  const outer = toLoop(platform.outline.outer);
+  const inner = platform.outline.holes.map(toLoop);
+  const goal = [];
+  for (let i = 0; i < HOLE_SEGMENTS; i++) {
+    const a = (i / HOLE_SEGMENTS) * Math.PI * 2;
+    goal.push(new THREE.Vector2(hole.x + Math.cos(a) * holeRadius, hole.z + Math.sin(a) * holeRadius));
+  }
+  const cutouts = [...inner, goal];
+  const points = outer.concat(...cutouts);
+  const triangles = THREE.ShapeUtils.triangulateShape(outer, cutouts);
+
+  for (const [y, ny] of [[0, 1], [b, -1]]) {
+    for (const tri of triangles) {
+      const [p, q, r] = tri.map((i) => points[i]);
+      const facingY = (q.y - p.y) * (r.x - p.x) - (q.x - p.x) * (r.y - p.y);
+      const ordered = Math.sign(facingY) === Math.sign(ny) ? tri : [...tri].reverse();
+      for (const i of ordered) {
+        positions.push(points[i].x, y, points[i].y);
+        normals.push(0, ny, 0);
+      }
+    }
+  }
+
+  /** Side walls of a loop; `outward` is 1 when the solid lies inside the loop, -1 when outside. */
+  const walls = (loop, outward) => {
+    for (let i = 0; i < loop.length; i++) {
+      const p = loop[i];
+      const q = loop[(i + 1) % loop.length];
+      const len = Math.hypot(q.x - p.x, q.y - p.y);
+      const nx = (outward * (q.y - p.y)) / len;
+      const nz = (-outward * (q.x - p.x)) / len;
+      const verts = [[p.x, b, p.y], [q.x, b, q.y], [q.x, 0, q.y], [p.x, 0, p.y]];
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        positions.push(...verts[k]);
+        normals.push(nx, 0, nz);
+      }
+    }
+  };
+  walls(outer, 1);
+  for (const loop of inner) walls(loop, -1);
+
+  return createGeometry(positions, normals);
+}
+
+/** Slab from grid cells; the hole cell's top and bottom faces have the circular cutout. */
+function buildGridGeometry(grid, { slabThickness, holeRadius }) {
   const positions = [];
   const normals = [];
   const { rows, cols, cellSize: s, originX: ox, originZ: oz } = grid;

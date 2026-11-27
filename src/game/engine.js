@@ -1,21 +1,32 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { parseLevel } from './levels.js';
+import { buildPlatform } from './levels.js';
 import { buildPlatformGeometry, buildGroundGeometry, createDotMaterial } from './terrain.js';
 import { createBall } from './physics.js';
 import { createInput, createKeyboardSource } from './input.js';
 import { createHeadTracker } from './headTracker.js';
 import { createDebugGui } from './debugGui.js';
+import { createSubtitles } from './subtitles.js';
 
 const FIXED_DT = 1 / 120;
 const CAMERA_DISTANCE = 60;
 const SUN_DISTANCE = 40;
 const SHADOW_MAP_SIZE = 2048;
 const NO_ACCEL = Object.freeze({ x: 0, z: 0 });
+const NO_TILT = Object.freeze({ x: 0, y: 0 });
 
-/** Creates and runs the game inside `container`. Returns a disposer. */
-export function startGame(container, level) {
-  const grid = parseLevel(level);
+/** Control scheme used for any key a level's `controls` leaves out. */
+const DEFAULT_CONTROLS = { parallax: true, slope: true, keys: 'tilt' };
+
+/**
+ * Creates and runs `level` inside `container`. Returns a disposer.
+ * `onComplete()` is called once, `game.respawnDelay` after scoring; without it the ball respawns instead.
+ * `levelIndex` and `onSelectLevel(index)` drive the debug panel's level selector.
+ */
+export function startGame(container, level, { onComplete, levelIndex, onSelectLevel } = {}) {
+  let aspect = container.clientWidth / container.clientHeight || 1;
+  const platformEnv = () => ({ aspect, ballRadius: config.physics.ballRadius });
+  let platform = buildPlatform(level.platform, platformEnv());
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -50,10 +61,10 @@ export function startGame(container, level) {
   };
 
   const terrainOptions = () => ({ ...config.terrain, holeRadius: config.physics.holeRadius });
-  const platform = new THREE.Mesh(buildPlatformGeometry(grid, terrainOptions()), terrainMaterials.dots);
-  platform.receiveShadow = true;
-  scene.add(platform);
-  const platformOverlay = addShadowOverlay(platform);
+  const platformMesh = new THREE.Mesh(buildPlatformGeometry(platform, terrainOptions()), terrainMaterials.dots);
+  platformMesh.receiveShadow = true;
+  scene.add(platformMesh);
+  const platformOverlay = addShadowOverlay(platformMesh);
 
   // Backdrop: drawn first without depth writes, so it never occludes; no shadows.
   const groundMaterials = {
@@ -65,18 +76,9 @@ export function startGame(container, level) {
   ground.renderOrder = -1;
   scene.add(ground);
 
-  const rebuildTerrain = () => {
-    platform.geometry.dispose();
-    platform.geometry = buildPlatformGeometry(grid, terrainOptions());
-    platformOverlay.geometry = platform.geometry;
-    ground.geometry.dispose();
-    ground.geometry = buildGroundGeometry(config.terrain);
-  };
-
   // Hole: open cylinder wall (unit radius and height, scaled per frame) and a white floor disc.
   const holeWallGeometry = track(new THREE.CylinderGeometry(1, 1, 1, 64, 1, true));
   const holeWall = new THREE.Mesh(holeWallGeometry, terrainMaterials.dots);
-  holeWall.position.set(grid.hole.x, 0, grid.hole.z);
   holeWall.castShadow = true;
   holeWall.receiveShadow = true;
   scene.add(holeWall);
@@ -87,7 +89,6 @@ export function startGame(container, level) {
     new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
   );
   const holeFloor = new THREE.Mesh(holeFloorGeometry, holeFloorMaterial);
-  holeFloor.position.set(grid.hole.x, 0, grid.hole.z);
   holeFloor.castShadow = true;
   holeFloor.receiveShadow = true;
   scene.add(holeFloor);
@@ -108,24 +109,9 @@ export function startGame(container, level) {
   camera.up.set(0, 0, -1);
   const target = new THREE.Vector3();
 
-  const resize = () => {
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    const aspect = w / h;
-    const half = Math.max(grid.depth / 2, grid.width / 2 / aspect) * config.camera.viewMargin;
-    camera.left = -half * aspect;
-    camera.right = half * aspect;
-    camera.top = half;
-    camera.bottom = -half;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
-  };
-  resize();
-  window.addEventListener('resize', resize);
-
-  /** Fits the sun's shadow camera around the level, the space below it and the ground. */
+  /** Fits the sun's shadow camera around the platform, the space below it and the ground. */
   const fitShadowCamera = () => {
-    const half = Math.hypot(grid.width, grid.depth) / 2 + config.terrain.groundDepth + 2;
+    const half = Math.hypot(platform.width, platform.depth) / 2 + config.terrain.groundDepth + 2;
     const cam = sun.shadow.camera;
     cam.left = -half;
     cam.right = half;
@@ -136,6 +122,36 @@ export function startGame(container, level) {
     cam.updateProjectionMatrix();
   };
   fitShadowCamera();
+
+  /** Rebuilds the platform and the terrain geometry from the current config and aspect. */
+  const rebuildTerrain = () => {
+    platform = buildPlatform(level.platform, platformEnv());
+    platformMesh.geometry.dispose();
+    platformMesh.geometry = buildPlatformGeometry(platform, terrainOptions());
+    platformOverlay.geometry = platformMesh.geometry;
+    ground.geometry.dispose();
+    ground.geometry = buildGroundGeometry(config.terrain);
+    fitShadowCamera();
+  };
+
+  /** Frames the platform; a `fill` platform is resized to exactly cover the view. */
+  const resize = () => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    aspect = w / h || 1;
+    if (platform.fill) rebuildTerrain();
+    const half = platform.fill
+      ? platform.depth / 2
+      : Math.max(platform.depth / 2, platform.width / 2 / aspect) * config.camera.viewMargin;
+    camera.left = -half * aspect;
+    camera.right = half * aspect;
+    camera.top = half;
+    camera.bottom = -half;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  };
+  resize();
+  window.addEventListener('resize', resize);
 
   /** Unit view direction from target to camera for a tilt vector in the unit disc. */
   const viewDirection = (tilt, out) => {
@@ -203,7 +219,7 @@ export function startGame(container, level) {
     }
     ground.material = groundMaterials[T.texture] ?? groundMaterials.dots;
     const material = terrainMaterials[T.texture] ?? terrainMaterials.dots;
-    platform.material = material;
+    platformMesh.material = material;
     holeWall.material = material;
 
     const dots = material === terrainMaterials.dots;
@@ -211,9 +227,9 @@ export function startGame(container, level) {
     shadowOverlayMaterial.opacity = L.shadowOpacity;
 
     holeWall.scale.set(P.holeRadius, P.holeDepth, P.holeRadius);
-    holeWall.position.y = -P.holeDepth / 2;
+    holeWall.position.set(platform.hole.x, -P.holeDepth / 2, platform.hole.z);
     holeFloor.scale.set(P.holeRadius, 1, P.holeRadius);
-    holeFloor.position.y = -P.holeDepth;
+    holeFloor.position.set(platform.hole.x, -P.holeDepth, platform.hole.z);
     for (const b of balls) {
       const { pos, scale } = b.sim.state;
       b.mesh.position.set(pos.x, pos.y, pos.z);
@@ -232,16 +248,30 @@ export function startGame(container, level) {
   };
 
   const input = createInput([createKeyboardSource()]);
-  const head = createHeadTracker();
+
+  /** Head tracker; created once `controls.parallax` is first enabled. */
+  let head = null;
+
+  /** Active control scheme: `parallax` tilts the view, `slope` lets the tilt roll the ball, `keys` is 'force' or 'tilt'. */
+  const controls = { ...DEFAULT_CONTROLS };
+  const setControls = (changes) => {
+    Object.assign(controls, changes);
+    if (controls.parallax && !head) head = createHeadTracker();
+  };
+  setControls(level.controls);
+
+  const subtitles = createSubtitles(container, { onCue: (cue) => cue.controls && setControls(cue.controls) });
+  subtitles.play(level.subtitles?.start);
 
   /**
-   * All simulated balls. `controlled` receives the slope force; the others are fallen balls
+   * All simulated balls. `controlled` receives the control force; the others are fallen balls
    * that keep falling and shrinking until removed.
    */
   const balls = [];
+  const getPlatform = () => platform;
 
   const spawnBall = (y) => {
-    const sim = createBall(grid);
+    const sim = createBall(getPlatform);
     sim.reset(y);
     const mesh = new THREE.Mesh(ballGeometry, ballMaterial);
     mesh.castShadow = true;
@@ -257,21 +287,26 @@ export function startGame(container, level) {
   };
 
   let controlled = spawnBall();
+  let falls = 0;
 
-  /** Drops a new controlled ball onto the start cell from above the camera. */
+  /** Drops a new controlled ball onto the start point from above the camera. */
   const dropNewBall = () => {
     controlled = spawnBall(camera.position.y + config.game.dropAboveCamera);
+    falls += 1;
+    if (falls === 1) subtitles.play(level.subtitles?.firstFall);
   };
 
   const gui = createDebugGui({
-    getFace: () => head.face,
+    getFace: () => head?.face ?? null,
     onRespawn: () => controlled.sim.reset(),
+    levelIndex,
+    onSelectLevel,
     onChange: (group, key) => {
       const terrainKeys = ['groundDepth', 'slabThickness'];
-      if ((group === 'terrain' && terrainKeys.includes(key)) || (group === 'physics' && key === 'holeRadius')) {
+      const physicsKeys = ['holeRadius', 'ballRadius'];
+      if ((group === 'terrain' && terrainKeys.includes(key)) || (group === 'physics' && physicsKeys.includes(key))) {
         rebuildTerrain();
       }
-      if (group === 'terrain' && key === 'groundDepth') fitShadowCamera();
       if (group === 'camera' && key === 'viewMargin') resize();
     },
   });
@@ -281,17 +316,17 @@ export function startGame(container, level) {
   const dir = new THREE.Vector3();
   const accel = { x: 0, z: 0 };
 
-  /** Combines head offset and eased keyboard tilt into `tilt`, clamped to the unit disc. */
-  const updateTilt = (dt) => {
-    const keys = input.sample();
+  /** Combines head offset and eased keyboard tilt (`keys: 'tilt'` only) into `tilt`, clamped to the unit disc. */
+  const updateTilt = (dt, keys) => {
     const C = config.control;
-    const s = (C.invertForce ? -1 : 1) * C.keyboardTilt;
+    const s = controls.keys === 'tilt' ? (C.invertForce ? -1 : 1) * C.keyboardTilt : 0;
     const k = 1 - Math.exp(-dt * C.keyboardEase);
     keyTilt.x += (-keys.x * s - keyTilt.x) * k;
     keyTilt.y += (keys.z * s - keyTilt.y) * k;
 
-    tilt.x = head.offset.x + keyTilt.x;
-    tilt.y = head.offset.y + keyTilt.y;
+    const headOffset = controls.parallax && head ? head.offset : NO_TILT;
+    tilt.x = headOffset.x + keyTilt.x;
+    tilt.y = headOffset.y + keyTilt.y;
     const len = Math.hypot(tilt.x, tilt.y);
     if (len > 1) {
       tilt.x /= len;
@@ -299,8 +334,23 @@ export function startGame(container, level) {
     }
   };
 
+  /** Control acceleration on the ball: slope force (`slope`) plus direct key force (`keys: 'force'`). */
+  const updateAccel = (keys) => {
+    if (controls.slope) {
+      slopeAccel(viewDirection(tilt, dir), accel);
+    } else {
+      accel.x = 0;
+      accel.z = 0;
+    }
+    if (controls.keys === 'force') {
+      accel.x += keys.x * config.control.keyForce;
+      accel.z += keys.z * config.control.keyForce;
+    }
+  };
+
   let accumulator = 0;
   let respawnTimer = 0;
+  let completed = false;
   let last = performance.now();
   let frame = 0;
 
@@ -309,10 +359,11 @@ export function startGame(container, level) {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
 
-    head.update(dt);
-    updateTilt(dt);
-    viewDirection(tilt, dir);
-    slopeAccel(dir, accel);
+    head?.update(dt);
+    subtitles.update(dt);
+    const keys = input.sample();
+    updateTilt(dt, keys);
+    updateAccel(keys);
 
     accumulator += dt;
     while (accumulator >= FIXED_DT) {
@@ -325,7 +376,12 @@ export function startGame(container, level) {
       respawnTimer += dt;
       if (respawnTimer >= config.game.respawnDelay) {
         respawnTimer = 0;
-        controlled.sim.reset();
+        if (!onComplete) {
+          controlled.sim.reset();
+        } else if (!completed) {
+          completed = true;
+          onComplete();
+        }
       }
     } else if (state.sunk === 'fell' || state.pos.y < -config.terrain.groundDepth) {
       dropNewBall();
@@ -335,7 +391,7 @@ export function startGame(container, level) {
       if (b !== controlled && b.sim.state.sunk === 'fell') removeBall(b);
     }
 
-    placeCamera(tilt);
+    placeCamera(controls.parallax ? tilt : NO_TILT);
     syncVisuals();
     renderer.render(scene, camera);
   };
@@ -346,8 +402,9 @@ export function startGame(container, level) {
     window.removeEventListener('resize', resize);
     gui.dispose();
     input.dispose();
-    head.dispose();
-    platform.geometry.dispose();
+    head?.dispose();
+    subtitles.dispose();
+    platformMesh.geometry.dispose();
     ground.geometry.dispose();
     disposables.forEach((d) => d.dispose());
     renderer.dispose();

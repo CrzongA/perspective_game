@@ -13,7 +13,8 @@
     "deadZoneDeg": 2,
     "invertForce": false,
     "keyboardTilt": 0.6,
-    "keyboardEase": 6
+    "keyboardEase": 6,
+    "keyForce": 6
   },
   "terrain": {
     "groundDepth": 8,
@@ -51,5 +52,9 @@
     "fallTerminalSpeed": 10,
     "fallHorizontalDrag": 2.5,
     "dropAboveCamera": 5
+  },
+  "subtitles": {
+    "fadeTime": 1,
+    "gap": 0.4
   }
 }
