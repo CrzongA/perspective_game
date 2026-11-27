@@ -12,7 +12,7 @@ const CAMERA_DISTANCE = 60;
 
 /** Creates and runs the game inside `container`. Returns a disposer. */
 export function startGame(container, level) {
-  const grid = parseLevel(level, config.terrain.wallHeight);
+  const grid = parseLevel(level);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -25,13 +25,12 @@ export function startGame(container, level) {
     spacing: config.terrain.dotSpacing,
     radius: config.terrain.dotRadius,
   });
-  const terrain = new THREE.Mesh(buildTerrainGeometry(grid), terrainMaterial);
+  const terrain = new THREE.Mesh(buildTerrainGeometry(grid, config.terrain), terrainMaterial);
   scene.add(terrain);
 
   const rebuildTerrain = () => {
-    grid.wallHeight = config.terrain.wallHeight;
     terrain.geometry.dispose();
-    terrain.geometry = buildTerrainGeometry(grid);
+    terrain.geometry = buildTerrainGeometry(grid, config.terrain);
   };
 
   const holeGeometry = new THREE.CircleGeometry(1, 64);
@@ -76,17 +75,36 @@ export function startGame(container, level) {
   resize();
   window.addEventListener('resize', resize);
 
-  const placeCamera = (head) => {
+  /** Unit view direction from target to camera for a tilt vector in the unit disc. */
+  const viewDirection = (tilt, out) => {
     const maxTilt = THREE.MathUtils.degToRad(config.camera.maxTiltDeg);
-    const tx = head.x * maxTilt;
-    const ty = head.y * maxTilt;
-    target.set(0, grid.wallHeight * config.camera.pivotHeight, 0);
-    camera.position.set(
-      target.x + CAMERA_DISTANCE * Math.sin(tx) * Math.cos(ty),
-      target.y + CAMERA_DISTANCE * Math.cos(tx) * Math.cos(ty),
-      target.z - CAMERA_DISTANCE * Math.sin(ty),
-    );
+    const tx = tilt.x * maxTilt;
+    const ty = tilt.y * maxTilt;
+    return out.set(Math.sin(tx) * Math.cos(ty), Math.cos(tx) * Math.cos(ty), -Math.sin(ty));
+  };
+
+  const placeCamera = (dir) => {
+    target.set(0, -config.terrain.groundDepth * config.camera.pivotDepth, 0);
+    camera.position.copy(dir).multiplyScalar(CAMERA_DISTANCE).add(target);
     camera.lookAt(target);
+  };
+
+  /**
+   * Slope acceleration on the ball for the current view direction, as if the world were tilted
+   * so the camera looks straight down: the ball rolls away from the camera's horizontal offset.
+   */
+  const slopeAccel = (dir, out) => {
+    const horizontal = Math.hypot(dir.x, dir.z);
+    const angle = Math.asin(Math.min(1, horizontal));
+    const deadZone = THREE.MathUtils.degToRad(config.control.deadZoneDeg);
+    out.x = 0;
+    out.z = 0;
+    if (angle <= deadZone || horizontal === 0) return out;
+    const sign = config.control.invertForce ? 1 : -1;
+    const mag = config.physics.gravity * Math.sin(angle - deadZone) * config.control.tiltForce;
+    out.x = (sign * mag * dir.x) / horizontal;
+    out.z = (sign * mag * dir.z) / horizontal;
+    return out;
   };
 
   /** Applies render-side config values. */
@@ -107,10 +125,33 @@ export function startGame(container, level) {
     getFace: () => head.face,
     onRespawn: () => ball.reset(),
     onChange: (group, key) => {
-      if (group === 'terrain' && key === 'wallHeight') rebuildTerrain();
+      if (group === 'terrain' && (key === 'groundDepth' || key === 'slabThickness')) rebuildTerrain();
       if (group === 'camera' && key === 'viewMargin') resize();
     },
   });
+
+  const keyTilt = { x: 0, y: 0 };
+  const tilt = { x: 0, y: 0 };
+  const dir = new THREE.Vector3();
+  const accel = { x: 0, z: 0 };
+
+  /** Combines head offset and eased keyboard tilt into `tilt`, clamped to the unit disc. */
+  const updateTilt = (dt) => {
+    const keys = input.sample();
+    const C = config.control;
+    const s = (C.invertForce ? -1 : 1) * C.keyboardTilt;
+    const k = 1 - Math.exp(-dt * C.keyboardEase);
+    keyTilt.x += (-keys.x * s - keyTilt.x) * k;
+    keyTilt.y += (keys.z * s - keyTilt.y) * k;
+
+    tilt.x = head.offset.x + keyTilt.x;
+    tilt.y = head.offset.y + keyTilt.y;
+    const len = Math.hypot(tilt.x, tilt.y);
+    if (len > 1) {
+      tilt.x /= len;
+      tilt.y /= len;
+    }
+  };
 
   let accumulator = 0;
   let respawnTimer = 0;
@@ -123,11 +164,13 @@ export function startGame(container, level) {
     last = now;
 
     head.update(dt);
-    const control = input.sample();
+    updateTilt(dt);
+    viewDirection(tilt, dir);
+    slopeAccel(dir, accel);
 
     accumulator += dt;
     while (accumulator >= FIXED_DT) {
-      ball.step(FIXED_DT, control);
+      ball.step(FIXED_DT, accel);
       accumulator -= FIXED_DT;
     }
 
@@ -144,7 +187,7 @@ export function startGame(container, level) {
     ballMesh.visible = !ball.state.sunk;
 
     syncVisuals();
-    placeCamera(head.offset);
+    placeCamera(dir);
     renderer.render(scene, camera);
   };
   frame = requestAnimationFrame(tick);

@@ -1,7 +1,6 @@
 {
   "physics": {
     "gravity": 30,
-    "pushAccel": 16,
     "rollingFriction": 0.06,
     "linearDrag": 0.45,
     "restitution": 0.35,
@@ -9,15 +8,23 @@
     "holeRadius": 0.78,
     "holeCapture": 0.75
   },
+  "control": {
+    "tiltForce": 1,
+    "deadZoneDeg": 2,
+    "invertForce": false,
+    "keyboardTilt": 0.6,
+    "keyboardEase": 6
+  },
   "terrain": {
-    "wallHeight": 2,
+    "groundDepth": 4,
+    "slabThickness": 0.6,
     "dotSpacing": 1.11,
     "dotRadius": 0.06
   },
   "camera": {
     "maxTiltDeg": 34,
     "viewMargin": 1.12,
-    "pivotHeight": 0.5
+    "pivotDepth": 0.5
   },
   "head": {
     "gain": 3.2,

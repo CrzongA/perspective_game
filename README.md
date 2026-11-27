@@ -1,6 +1,6 @@
 # perspective
 
-A maze game in a pitch-black world. Roll the white ball into the white hole. The top-down orthographic view looks flat; head movement, tracked through the webcam or front camera, tilts the camera to reveal the maze through parallax.
+A maze game in a pitch-black world. Roll the white ball along a floating platform into the white hole without falling off. The top-down orthographic view looks flat: the platform and the ground far below share the same dot grid. Head movement, tracked through the webcam or front camera, tilts the view to reveal the platform through parallax, and the same tilt slopes the world so the ball rolls.
 
 ## Running
 
@@ -15,8 +15,14 @@ Head tracking loads the MediaPipe BlazeFace model from `storage.googleapis.com` 
 
 ## Controls
 
-- WASD / arrow keys: push the ball.
-- Head movement: tilt the camera (up to `camera.maxTiltDeg` per axis).
+A single tilt vector (unit disc) drives both the camera and the ball:
+
+- Head movement sets the tilt directly.
+- WASD / arrow keys add an eased tilt (`control.keyboardTilt`) that rolls the ball in the key's direction.
+
+The camera tilts up to `camera.maxTiltDeg` per axis. The ball, while on the platform, accelerates at `gravity · sin(tilt angle − deadZone) · tiltForce` away from the camera's horizontal offset (toward it with `control.invertForce`), as if the world were tilted so the camera looks straight down.
+
+The ball respawns at the start after dropping into the hole or falling past the ground plane.
 
 ## Debug panel
 
@@ -35,48 +41,53 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 
 | Group | Key | Meaning |
 |---|---|---|
-| physics | `gravity` | Gravity (units/s²); scales rolling friction and fall speed. |
-| | `pushAccel` | Acceleration from full input. |
+| physics | `gravity` | Gravity (units/s²); scales slope force, rolling friction and fall speed. |
 | | `rollingFriction` | Rolling friction coefficient (× gravity). |
-| | `linearDrag` | Speed-proportional drag (1/s). |
-| | `restitution` | Wall bounce, 0–1. |
+| | `linearDrag` | Speed-proportional drag on the platform (1/s). |
+| | `restitution` | Bounce off platform edges and sides, 0–1. |
 | | `ballRadius` | Ball radius. |
 | | `holeRadius` | Hole radius. |
 | | `holeCapture` | Fraction of `holeRadius` within which the ball falls in. |
-| terrain | `wallHeight` | Trench depth. |
+| control | `tiltForce` | Multiplier on the slope acceleration. |
+| | `deadZoneDeg` | Tilt angle below which no slope force applies. |
+| | `invertForce` | Ball rolls toward the camera offset instead of away from it. |
+| | `keyboardTilt` | Tilt added by a held key, as a fraction of full tilt. |
+| | `keyboardEase` | Easing rate of the keyboard tilt (1/s). |
+| terrain | `groundDepth` | Distance from the platform top down to the ground plane. |
+| | `slabThickness` | Platform thickness. |
 | | `dotSpacing` | Distance between dots. |
 | | `dotRadius` | Dot radius. |
-| camera | `maxTiltDeg` | Tilt at full head offset, per axis. |
+| camera | `maxTiltDeg` | Tilt at full offset, per axis. |
 | | `viewMargin` | View size relative to the level bounds. |
-| | `pivotHeight` | Tilt pivot height as a fraction of `wallHeight`. |
+| | `pivotDepth` | Tilt pivot depth below the platform top, as a fraction of `groundDepth`. |
 | head | `gain` | Head offset per unit of normalized face displacement. |
 | | `neutralX`, `neutralY` | Face position (normalized image coordinates) mapped to zero tilt. |
 | | `smoothing` | Easing rate toward the tracked offset (1/s). |
-| | `invertX`, `invertY` | Flip tilt direction per axis. |
+| | `invertX`, `invertY` | Flip head tilt direction per axis. |
 | lighting | `ambient`, `sun` | Ball light intensities. |
-| game | `respawnDelay` | Seconds after sinking before respawn. |
+| game | `respawnDelay` | Seconds after sinking or falling before respawn. |
 
 ## Structure
 
 | File | Contents |
 |---|---|
 | `src/game/Game.jsx` | React component; mounts the engine for a `level` prop. |
-| `src/game/engine.js` | `startGame(container, level)` → disposer. Scene, orthographic camera rig, fixed-step loop (120 Hz), respawn. |
+| `src/game/engine.js` | `startGame(container, level)` → disposer. Scene, tilt vector, orthographic camera rig, slope force, fixed-step loop (120 Hz), respawn. |
 | `src/game/config.json` | Saved tuning parameters. |
 | `src/game/config.js` | Live `config` object, `saveConfig()`, `persistedConfig`. |
 | `src/game/debugGui.js` | lil-gui debug panel. |
-| `src/game/levels.js` | Level definitions and `parseLevel(level, wallHeight)`. |
-| `src/game/terrain.js` | Trench terrain geometry and the world-space dot shader. |
-| `src/game/physics.js` | Ball simulation: push force, rolling friction, drag, wall collisions, gravity in the hole. |
+| `src/game/levels.js` | Level definitions and `parseLevel(level)`. |
+| `src/game/terrain.js` | Floating platform and ground plane geometry; world-space dot shader. |
+| `src/game/physics.js` | `createBall(grid)` → `{ state, reset(), step(dt, accel) }`. Slope acceleration, friction, sphere-vs-platform collisions, free fall, hole capture. `state.sunk` is `'goal'`, `'fell'` or `null`. |
 | `src/game/input.js` | `createInput(sources)` and the keyboard source. |
-| `src/game/headTracker.js` | `createHeadTracker()` → `{ offset: {x, y}, update(dt), dispose() }`, offsets in [-1, 1]. |
+| `src/game/headTracker.js` | `createHeadTracker()` → `{ offset: {x, y}, face, update(dt), dispose() }`, offsets in [-1, 1]. |
 
 ### Levels
 
 ```js
 {
   cellSize: 2,      // world units per grid cell
-  layout: [         // '#' solid, '.' floor, 'S' start, 'H' hole
+  layout: [         // '#' empty, '.' platform, 'S' start, 'H' hole
     '#####',
     '#S.H#',
     '#####',
@@ -84,8 +95,8 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 }
 ```
 
-Cells outside the layout are solid; the terrain continues as a flat plateau at wall height.
+The platform top is at y = 0. Cells outside the layout are empty.
 
 ### Input sources
 
-`createInput(sources)` sums each source's `read(out)` contribution into `out = { x, z }` (x screen-right, z screen-down) and clamps the result to length 1. A source implements `read(out)` and `dispose()`.
+`createInput(sources)` sums each source's `read(out)` contribution into `out = { x, z }` (x screen-right, z screen-down) and clamps the result to length 1. A source implements `read(out)` and `dispose()`. The engine converts this vector into keyboard tilt.

@@ -5,7 +5,6 @@ import { config, persistedConfig, saveConfig, assignConfig } from './config.js';
 const RANGES = {
   physics: {
     gravity: [1, 100, 0.5],
-    pushAccel: [0, 60, 0.5],
     rollingFriction: [0, 0.5, 0.005],
     linearDrag: [0, 5, 0.05],
     restitution: [0, 1, 0.01],
@@ -13,15 +12,22 @@ const RANGES = {
     holeRadius: [0.3, 0.99, 0.01],
     holeCapture: [0.1, 1, 0.01],
   },
+  control: {
+    tiltForce: [0, 3, 0.05],
+    deadZoneDeg: [0, 15, 0.5],
+    keyboardTilt: [0, 1, 0.01],
+    keyboardEase: [0.5, 30, 0.5],
+  },
   terrain: {
-    wallHeight: [0.25, 8, 0.25],
+    groundDepth: [0.5, 20, 0.25],
+    slabThickness: [0.05, 3, 0.05],
     dotSpacing: [0.1, 2, 0.01],
     dotRadius: [0.01, 0.5, 0.005],
   },
   camera: {
     maxTiltDeg: [0, 80, 1],
     viewMargin: [0.5, 3, 0.01],
-    pivotHeight: [0, 1, 0.01],
+    pivotDepth: [0, 1, 0.01],
   },
   head: {
     gain: [0.5, 10, 0.1],

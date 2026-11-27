@@ -38,50 +38,44 @@ export function createDotMaterial({ spacing, radius, color = 0xffffff }) {
   });
 }
 
-/** Builds the carved-trench terrain mesh for a parsed level, surrounded by a wide plateau. */
-export function buildTerrainGeometry(grid, plateauExtent = 400) {
+/**
+ * Builds the floating platform (top at y = 0, `slabThickness` thick) for a parsed level,
+ * above a ground plane at y = -groundDepth.
+ */
+export function buildTerrainGeometry(grid, { slabThickness, groundDepth, groundExtent = 400 }) {
   const positions = [];
   const normals = [];
-  const { rows, cols, cellSize: s, wallHeight: h, originX: ox, originZ: oz } = grid;
+  const { rows, cols, cellSize: s, originX: ox, originZ: oz } = grid;
+  const b = -slabThickness;
 
-  const quad = (a, b, c, d, n) => {
-    positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const quad = (p0, p1, p2, p3, n) => {
+    positions.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
     for (let i = 0; i < 6; i++) normals.push(...n);
   };
 
-  const horizontal = (x0, z0, x1, z1, y) =>
-    quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], [0, 1, 0]);
+  const horizontal = (x0, z0, x1, z1, y, ny = 1) =>
+    quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], [0, ny, 0]);
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
+      if (!grid.isWalkable(r, c)) continue;
       const x0 = ox + c * s;
       const z0 = oz + r * s;
       const x1 = x0 + s;
       const z1 = z0 + s;
 
-      if (grid.isSolid(r, c)) {
-        horizontal(x0, z0, x1, z1, h);
-        continue;
-      }
-
       horizontal(x0, z0, x1, z1, 0);
+      horizontal(x0, z0, x1, z1, b, -1);
 
-      if (grid.isSolid(r - 1, c)) quad([x0, 0, z0], [x1, 0, z0], [x1, h, z0], [x0, h, z0], [0, 0, 1]);
-      if (grid.isSolid(r + 1, c)) quad([x0, 0, z1], [x0, h, z1], [x1, h, z1], [x1, 0, z1], [0, 0, -1]);
-      if (grid.isSolid(r, c - 1)) quad([x0, 0, z0], [x0, h, z0], [x0, h, z1], [x0, 0, z1], [1, 0, 0]);
-      if (grid.isSolid(r, c + 1)) quad([x1, 0, z0], [x1, 0, z1], [x1, h, z1], [x1, h, z0], [-1, 0, 0]);
+      if (!grid.isWalkable(r - 1, c)) quad([x0, b, z0], [x1, b, z0], [x1, 0, z0], [x0, 0, z0], [0, 0, -1]);
+      if (!grid.isWalkable(r + 1, c)) quad([x0, b, z1], [x0, 0, z1], [x1, 0, z1], [x1, b, z1], [0, 0, 1]);
+      if (!grid.isWalkable(r, c - 1)) quad([x0, b, z0], [x0, 0, z0], [x0, 0, z1], [x0, b, z1], [-1, 0, 0]);
+      if (!grid.isWalkable(r, c + 1)) quad([x1, b, z0], [x1, b, z1], [x1, 0, z1], [x1, 0, z0], [1, 0, 0]);
     }
   }
 
-  const gx0 = ox;
-  const gz0 = oz;
-  const gx1 = ox + grid.width;
-  const gz1 = oz + grid.depth;
-  const e = plateauExtent;
-  horizontal(-e, -e, e, gz0, h);
-  horizontal(-e, gz1, e, e, h);
-  horizontal(-e, gz0, gx0, gz1, h);
-  horizontal(gx1, gz0, e, gz1, h);
+  const e = groundExtent;
+  horizontal(-e, -e, e, e, -groundDepth);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
