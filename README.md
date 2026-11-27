@@ -15,6 +15,8 @@ Head tracking loads the MediaPipe BlazeFace model from `storage.googleapis.com` 
 
 ## Levels
 
+On page load, an intro screen shows "This game requires your front camera." in black, centered on white. It fades in from white over `game.levelFadeTime`, stays 2 s, then changes to level 1 with the level fade. It is not shown again on Replay or Speedrun!, or when the page is loaded with `?level=N` for N ≥ 2.
+
 Levels play in order; scoring advances to the next level `game.respawnDelay` seconds after the ball touches the hole floor; scoring the last level advances to the ending screen. `?level=N` (1-based) starts at level N. Each level change (including the debug panel's level selector) fades the screen to white over `game.levelFadeTime`, switches level, then fades back in over the same time.
 
 The ending screen is black text over a white scene (`backdrop: 'white'`): a `viewport` platform with no hole. It is selectable as `ending` in the debug panel's level selector. Once the white fade has cleared, its items fade in one after another over `subtitles.fadeTime` and stay; after each item has faded in, the next waits the given pause:
@@ -142,7 +144,8 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 
 | File | Contents |
 |---|---|
-| `src/App.jsx` | Level sequence, ending, results; white fade between screens; level times and speedrun mode; `?level=N` start. |
+| `src/App.jsx` | Intro, level sequence, ending, results; white fade between screens; level times and speedrun mode; `?level=N` start. |
+| `src/Intro.jsx` | Intro screen; props `delay` (s before the 2 s hold starts), `onComplete()` (fires after the hold). |
 | `src/Ending.jsx` | Ending screen; props `delay` (s before the first item fades in), `onReplay()`, `onComplete()` (ball scored in the hidden hole), `levelIndex`, `onSelectLevel(index)`. Exports `TextButton`, `serif`, `small`. |
 | `src/Results.jsx` | Results page; props `times` (ms per level index), `onSpeedrun()`, `onReplay()`. |
 | `src/SpeedrunTimer.jsx` | Top-right timer; prop `getElapsed()` → ms. |
