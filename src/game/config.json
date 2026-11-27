@@ -6,7 +6,7 @@
     "restitution": 0.35,
     "ballRadius": 0.5,
     "holeRadius": 0.78,
-    "holeCapture": 0.75
+    "holeDepth": 0.8
   },
   "control": {
     "tiltForce": 1,
@@ -40,7 +40,10 @@
     "ambient": 1.4,
     "sun": 1.6,
     "sunAzimuthDeg": 236,
-    "sunElevationDeg": 54
+    "sunElevationDeg": 54,
+    "shadows": true,
+    "shadowOpacity": 0.5,
+    "shadowRadius": 3
   },
   "game": {
     "respawnDelay": 0.6

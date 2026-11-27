@@ -22,7 +22,11 @@ A single tilt vector (unit disc) drives both the camera and the ball:
 
 The camera tilts up to `camera.maxTiltDeg` per axis. The ball, while on the platform, accelerates at `gravity · sin(tilt angle − deadZone) · tiltForce` away from the camera's horizontal offset (toward it with `control.invertForce`), as if the world were tilted so the camera looks straight down.
 
-The ball respawns at the start after dropping into the hole or falling past the ground plane.
+The goal hole is a cylindrical cutout in the platform (`holeRadius`, `holeDepth`) with a white floor. The ball tips over its rim, collides with its wall, and scores on touching the floor; a fast ball can roll over it. The ball respawns at the start `respawnDelay` seconds after scoring or after falling past the ground plane.
+
+## Shadows
+
+The sun casts shadows from the ball and the hole wall and floor onto the platform and the hole. The ground plane receives no shadows. The `plain` texture receives them through its Lambert shading; the unlit `dots` texture receives them through a shadow-only overlay of opacity `lighting.shadowOpacity`.
 
 ## Debug panel
 
@@ -47,7 +51,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `restitution` | Bounce off platform edges and sides, 0–1. |
 | | `ballRadius` | Ball radius. |
 | | `holeRadius` | Hole radius. |
-| | `holeCapture` | Fraction of `holeRadius` within which the ball falls in. |
+| | `holeDepth` | Depth of the hole floor below the platform top. |
 | control | `tiltForce` | Multiplier on the slope acceleration. |
 | | `deadZoneDeg` | Tilt angle below which no slope force applies. |
 | | `invertForce` | Ball rolls toward the camera offset instead of away from it. |
@@ -68,6 +72,9 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `invertX`, `invertY` | Flip head tilt direction per axis. |
 | lighting | `ambient`, `sun` | Light intensities; light the ball, and the terrain when `texture` is `plain`. |
 | | `sunAzimuthDeg`, `sunElevationDeg` | Sun direction: azimuth in the ground plane from +x toward +z, elevation above the horizon. |
+| | `shadows` | Enables sun shadows. |
+| | `shadowOpacity` | Shadow darkness on the `dots` texture, 0–1. |
+| | `shadowRadius` | Shadow edge blur (PCF radius). |
 | game | `respawnDelay` | Seconds after sinking or falling before respawn. |
 
 ## Structure
@@ -81,7 +88,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | `src/game/debugGui.js` | lil-gui debug panel. |
 | `src/game/levels.js` | Level definitions and `parseLevel(level)`. |
 | `src/game/terrain.js` | Floating platform and ground plane geometry; world-space dot shader. |
-| `src/game/physics.js` | `createBall(grid)` → `{ state, reset(), step(dt, accel) }`. Slope acceleration, friction, sphere-vs-platform collisions, free fall, hole capture. `state.sunk` is `'goal'`, `'fell'` or `null`. |
+| `src/game/physics.js` | `createBall(grid)` → `{ state, reset(), step(dt, accel) }`. Slope acceleration, friction, sphere-vs-platform collisions, free fall, hole rim/wall/floor collisions. `state.sunk` is `'goal'`, `'fell'` or `null`. |
 | `src/game/input.js` | `createInput(sources)` and the keyboard source. |
 | `src/game/headTracker.js` | `createHeadTracker()` → `{ offset: {x, y}, face, update(dt), dispose() }`, offsets in [-1, 1]. |
 

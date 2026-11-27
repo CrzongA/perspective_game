@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { config } from './config.js';
 import { parseLevel } from './levels.js';
-import { buildTerrainGeometry, createDotMaterial } from './terrain.js';
+import { buildPlatformGeometry, buildGroundGeometry, createDotMaterial } from './terrain.js';
 import { createBall } from './physics.js';
 import { createInput, createKeyboardSource } from './input.js';
 import { createHeadTracker } from './headTracker.js';
@@ -9,6 +9,8 @@ import { createDebugGui } from './debugGui.js';
 
 const FIXED_DT = 1 / 120;
 const CAMERA_DISTANCE = 60;
+const SUN_DISTANCE = 40;
+const SHADOW_MAP_SIZE = 2048;
 
 /** Creates and runs the game inside `container`. Returns a disposer. */
 export function startGame(container, level) {
@@ -17,46 +19,86 @@ export function startGame(container, level) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x000000, 1);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-
-  const terrainMaterials = {
-    dots: createDotMaterial({
-      spacing: config.terrain.dotSpacing,
-      radius: config.terrain.dotRadius,
-    }),
-    plain: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }),
+  const disposables = [];
+  const track = (...items) => {
+    disposables.push(...items);
+    return items[0];
   };
-  const terrain = new THREE.Mesh(buildTerrainGeometry(grid, config.terrain), terrainMaterials.dots);
-  scene.add(terrain);
+
+  // Terrain: `dots` is unlit and draws shadows through a ShadowMaterial overlay; `plain` is Lambert-shaded.
+  const terrainMaterials = {
+    dots: track(createDotMaterial({ spacing: config.terrain.dotSpacing, radius: config.terrain.dotRadius })),
+    plain: track(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide })),
+  };
+  const shadowOverlayMaterial = track(new THREE.ShadowMaterial({ side: THREE.DoubleSide }));
+  const shadowOverlays = [];
+
+  /** Adds a shadow-only overlay sharing `mesh`'s geometry, shown while the dots texture is active. */
+  const addShadowOverlay = (mesh) => {
+    const overlay = new THREE.Mesh(mesh.geometry, shadowOverlayMaterial);
+    overlay.receiveShadow = true;
+    overlay.renderOrder = 1;
+    mesh.add(overlay);
+    shadowOverlays.push(overlay);
+    return overlay;
+  };
+
+  const terrainOptions = () => ({ ...config.terrain, holeRadius: config.physics.holeRadius });
+  const platform = new THREE.Mesh(buildPlatformGeometry(grid, terrainOptions()), terrainMaterials.dots);
+  platform.receiveShadow = true;
+  scene.add(platform);
+  const platformOverlay = addShadowOverlay(platform);
+
+  // Backdrop: neither casts nor receives shadows.
+  const ground = new THREE.Mesh(buildGroundGeometry(config.terrain), terrainMaterials.dots);
+  scene.add(ground);
 
   const rebuildTerrain = () => {
-    terrain.geometry.dispose();
-    terrain.geometry = buildTerrainGeometry(grid, config.terrain);
+    platform.geometry.dispose();
+    platform.geometry = buildPlatformGeometry(grid, terrainOptions());
+    platformOverlay.geometry = platform.geometry;
+    ground.geometry.dispose();
+    ground.geometry = buildGroundGeometry(config.terrain);
   };
 
-  const holeGeometry = new THREE.CircleGeometry(1, 64);
-  const holeMaterial = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
-  const hole = new THREE.Mesh(holeGeometry, holeMaterial);
-  hole.rotation.x = -Math.PI / 2;
-  hole.position.set(grid.hole.x, 0.001, grid.hole.z);
-  scene.add(hole);
+  // Hole: open cylinder wall (unit radius and height, scaled per frame) and a white floor disc.
+  const holeWallGeometry = track(new THREE.CylinderGeometry(1, 1, 1, 64, 1, true));
+  const holeWall = new THREE.Mesh(holeWallGeometry, terrainMaterials.dots);
+  holeWall.position.set(grid.hole.x, 0, grid.hole.z);
+  holeWall.castShadow = true;
+  holeWall.receiveShadow = true;
+  scene.add(holeWall);
+  addShadowOverlay(holeWall);
 
-  const ballGeometry = new THREE.SphereGeometry(1, 48, 32);
-  const ballMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const holeFloorGeometry = track(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2));
+  const holeFloorMaterial = track(
+    new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
+  );
+  const holeFloor = new THREE.Mesh(holeFloorGeometry, holeFloorMaterial);
+  holeFloor.position.set(grid.hole.x, 0, grid.hole.z);
+  holeFloor.castShadow = true;
+  holeFloor.receiveShadow = true;
+  scene.add(holeFloor);
+
+  const ballGeometry = track(new THREE.SphereGeometry(1, 48, 32));
+  const ballMaterial = track(new THREE.MeshLambertMaterial({ color: 0xffffff }));
   const ballMesh = new THREE.Mesh(ballGeometry, ballMaterial);
+  ballMesh.castShadow = true;
   scene.add(ballMesh);
 
   const ambient = new THREE.AmbientLight(0xffffff);
   scene.add(ambient);
   const sun = new THREE.DirectionalLight(0xffffff);
+  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun);
+  scene.add(sun.target);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, CAMERA_DISTANCE * 3);
   camera.up.set(0, 0, -1);
@@ -76,6 +118,20 @@ export function startGame(container, level) {
   };
   resize();
   window.addEventListener('resize', resize);
+
+  /** Fits the sun's shadow camera around the level, the space below it and the ground. */
+  const fitShadowCamera = () => {
+    const half = Math.hypot(grid.width, grid.depth) / 2 + config.terrain.groundDepth + 2;
+    const cam = sun.shadow.camera;
+    cam.left = -half;
+    cam.right = half;
+    cam.top = half;
+    cam.bottom = -half;
+    cam.near = 1;
+    cam.far = SUN_DISTANCE * 2 + config.terrain.groundDepth;
+    cam.updateProjectionMatrix();
+  };
+  fitShadowCamera();
 
   /** Unit view direction from target to camera for a tilt vector in the unit disc. */
   const viewDirection = (tilt, out) => {
@@ -113,18 +169,34 @@ export function startGame(container, level) {
   const syncVisuals = () => {
     const T = config.terrain;
     const L = config.lighting;
+    const P = config.physics;
+
     terrainMaterials.dots.uniforms.uSpacing.value = T.dotSpacing;
     terrainMaterials.dots.uniforms.uRadius.value = T.dotRadius;
     terrainMaterials.plain.color.set(T.plainColor);
-    terrain.material = terrainMaterials[T.texture] ?? terrainMaterials.dots;
+    const material = terrainMaterials[T.texture] ?? terrainMaterials.dots;
+    platform.material = material;
+    ground.material = material;
+    holeWall.material = material;
+
+    const dots = material === terrainMaterials.dots;
+    for (const overlay of shadowOverlays) overlay.visible = dots && L.shadows;
+    shadowOverlayMaterial.opacity = L.shadowOpacity;
+
+    holeWall.scale.set(P.holeRadius, P.holeDepth, P.holeRadius);
+    holeWall.position.y = -P.holeDepth / 2;
+    holeFloor.scale.set(P.holeRadius, 1, P.holeRadius);
+    holeFloor.position.y = -P.holeDepth;
+    ballMesh.scale.setScalar(P.ballRadius);
 
     const az = THREE.MathUtils.degToRad(L.sunAzimuthDeg);
     const el = THREE.MathUtils.degToRad(L.sunElevationDeg);
     sun.position.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
-    hole.scale.setScalar(config.physics.holeRadius);
-    ballMesh.scale.setScalar(config.physics.ballRadius);
-    ambient.intensity = config.lighting.ambient;
-    sun.intensity = config.lighting.sun;
+    sun.position.multiplyScalar(SUN_DISTANCE);
+    sun.castShadow = L.shadows;
+    sun.shadow.radius = L.shadowRadius;
+    ambient.intensity = L.ambient;
+    sun.intensity = L.sun;
   };
 
   const input = createInput([createKeyboardSource()]);
@@ -135,7 +207,11 @@ export function startGame(container, level) {
     getFace: () => head.face,
     onRespawn: () => ball.reset(),
     onChange: (group, key) => {
-      if (group === 'terrain' && (key === 'groundDepth' || key === 'slabThickness')) rebuildTerrain();
+      const terrainKeys = ['groundDepth', 'slabThickness'];
+      if ((group === 'terrain' && terrainKeys.includes(key)) || (group === 'physics' && key === 'holeRadius')) {
+        rebuildTerrain();
+      }
+      if (group === 'terrain' && key === 'groundDepth') fitShadowCamera();
       if (group === 'camera' && key === 'viewMargin') resize();
     },
   });
@@ -194,7 +270,6 @@ export function startGame(container, level) {
 
     const { pos } = ball.state;
     ballMesh.position.set(pos.x, pos.y, pos.z);
-    ballMesh.visible = !ball.state.sunk;
 
     syncVisuals();
     placeCamera(dir);
@@ -208,12 +283,9 @@ export function startGame(container, level) {
     gui.dispose();
     input.dispose();
     head.dispose();
-    terrain.geometry.dispose();
-    Object.values(terrainMaterials).forEach((m) => m.dispose());
-    holeGeometry.dispose();
-    holeMaterial.dispose();
-    ballGeometry.dispose();
-    ballMaterial.dispose();
+    platform.geometry.dispose();
+    ground.geometry.dispose();
+    disposables.forEach((d) => d.dispose());
     renderer.dispose();
     renderer.domElement.remove();
   };

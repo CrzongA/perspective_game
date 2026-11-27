@@ -10,7 +10,7 @@ const RANGES = {
     restitution: [0, 1, 0.01],
     ballRadius: [0.2, 0.95, 0.01],
     holeRadius: [0.3, 0.99, 0.01],
-    holeCapture: [0.1, 1, 0.01],
+    holeDepth: [0.1, 4, 0.05],
   },
   control: {
     tiltForce: [0, 3, 0.05],
@@ -40,6 +40,8 @@ const RANGES = {
     sun: [0, 4, 0.05],
     sunAzimuthDeg: [0, 360, 1],
     sunElevationDeg: [0, 90, 1],
+    shadowOpacity: [0, 1, 0.01],
+    shadowRadius: [0, 10, 0.1],
   },
   game: {
     respawnDelay: [0, 5, 0.05],
