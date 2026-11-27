@@ -58,6 +58,13 @@ const RANGES = {
     fadeTime: [0, 3, 0.05],
     gap: [0, 3, 0.05],
   },
+  props: {
+    density: [0.01, 2, 0.01],
+    ballMass: [0.1, 10, 0.1],
+    friction: [0, 1, 0.01],
+    angularDrag: [0, 10, 0.1],
+    restitution: [0, 1, 0.01],
+  },
 };
 
 /** Dropdown choices per config group. String values starting with '#' get a color picker. */

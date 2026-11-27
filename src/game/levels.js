@@ -9,8 +9,8 @@ export const levels = [
     hidden: ['ball', 'hole'],
     subtitles: {
       start: [
-        { text: 'Once, there is a ball.', duration: 3, cue: { from: 'start', reveal: 'ball' } },
-        { text: 'Then, there is a hole.', duration: 5, cue: { from: 'start', reveal: 'hole' } },
+        { text: 'Once, there was a ball.', duration: 3, cue: { from: 'start', reveal: 'ball' } },
+        { text: 'Then, there was a hole.', duration: 5, cue: { from: 'start', reveal: 'hole' } },
       ],
     },
   },
@@ -18,10 +18,10 @@ export const levels = [
     platform: { type: 'ring', radius: 6, start: 180, hole: 0 },
     controls: DIRECT,
     subtitles: {
-      start: [{ text: 'Sometimes it seems straightforward.', duration: 5 }],
+      start: [{ text: 'Sometimes it seemed straightforward.', duration: 5 }],
       firstFall: [
         {
-          text: "Maybe, it's all about perspective.",
+          text: "But maybe, you just had to change your angle.",
           duration: 5,
           cue: { delay: 1, controls: { parallax: true } },
         },

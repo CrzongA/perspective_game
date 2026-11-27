@@ -22,8 +22,11 @@ const DEFAULT_CONTROLS = { parallax: true, slope: true, keys: 'tilt' };
  * Creates and runs `level` inside `container`. Returns a disposer.
  * `onComplete()` is called once, `game.respawnDelay` after scoring; without it the ball respawns instead.
  * `levelIndex` and `onSelectLevel(index)` drive the debug panel's level selector.
+ * `onStep(dt, ballState)` runs after each fixed physics step with the controlled ball's state (`pos`, `vel`).
+ * `onFrame(view)` runs each frame after the camera is placed; `view` is { platform, toScreen(x, y, z) → { x, y } }
+ * in container pixels.
  */
-export function startGame(container, level, { onComplete, levelIndex, onSelectLevel } = {}) {
+export function startGame(container, level, { onComplete, levelIndex, onSelectLevel, onStep, onFrame } = {}) {
   let aspect = container.clientWidth / container.clientHeight || 1;
   const platformEnv = () => ({
     aspect,
@@ -412,6 +415,21 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     }
   };
 
+  const projected = new THREE.Vector3();
+  const screenPoint = { x: 0, y: 0 };
+  /** Frame view for `onFrame`; `toScreen` returns a shared point object. */
+  const view = {
+    get platform() {
+      return platform;
+    },
+    toScreen(x, y, z) {
+      projected.set(x, y, z).project(camera);
+      screenPoint.x = ((projected.x + 1) / 2) * container.clientWidth;
+      screenPoint.y = ((1 - projected.y) / 2) * container.clientHeight;
+      return screenPoint;
+    },
+  };
+
   let accumulator = 0;
   let respawnTimer = 0;
   let completed = false;
@@ -434,6 +452,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     accumulator += dt;
     while (accumulator >= FIXED_DT) {
       for (const b of balls) b.sim.step(FIXED_DT, b === controlled ? accel : NO_ACCEL);
+      onStep?.(FIXED_DT, controlled.sim.state);
       accumulator -= FIXED_DT;
     }
 
@@ -458,6 +477,10 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     }
 
     placeCamera(controls.parallax ? tilt : NO_TILT);
+    if (onFrame) {
+      camera.updateMatrixWorld();
+      onFrame(view);
+    }
     syncVisuals();
     renderer.render(scene, camera);
   };

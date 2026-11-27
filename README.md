@@ -27,7 +27,7 @@ The ending screen is black text over a white scene (`backdrop: 'white'`): a `vie
 | "Submission for Hack Pompey Online 2026" (links to `https://online.hackpompey.co.uk`) | Small, bottom of the screen | 0 s |
 | Buttons "Replay", "Leaderboard" | Between "A game by Leon Ng" and the bottom line | — |
 
-Buttons are borderless text with a text shadow on hover. Replay fades to white and restarts at level 1; Leaderboard is disabled. Once the buttons have faded in, a ball fades in at ¼ width, ¾ height; WASD / arrow keys push it (`keys: 'force'`) and head tracking tilts the view (`parallax`) without moving it.
+Buttons are borderless text with a text shadow on hover. Replay fades to white and restarts at level 1; Leaderboard is disabled. Once the buttons have faded in, a ball fades in at ¼ width, ¾ height; WASD / arrow keys push it (`keys: 'force'`) and head tracking tilts the view (`parallax`) without moving it. At the same moment every letter of the text lines (spaces excluded) and each button becomes a flat rigid prop on the platform, with the size of its layout box: the ball pushes and spins props, props push each other and bounce off the screen edges, and they slide to rest under friction (`props` parameters). Moved buttons stay clickable. Props shift with the view tilt like the platform.
 
 | # | Platform | Controls | Subtitles |
 |---|---|---|---|
@@ -120,6 +120,11 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `levelFadeTime` | Duration of each half of the white fade between levels (s). |
 | subtitles | `fadeTime` | Fade-in and fade-out time of each line (s). |
 | | `gap` | Pause after a line fades out before the next starts (s). |
+| props | `density` | Prop mass per unit area. |
+| | `ballMass` | Ball mass in prop collisions. |
+| | `friction` | Prop sliding friction coefficient (× gravity). |
+| | `angularDrag` | Exponential damping of prop spin (1/s). |
+| | `restitution` | Bounce in prop collisions and off the screen edges, 0–1. |
 
 ## Structure
 
@@ -128,7 +133,8 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | `src/App.jsx` | Level sequence, white fade between levels, `?level=N` start. |
 | `src/Ending.jsx` | Ending screen; props `delay` (s before the first item fades in), `onReplay()`, `levelIndex`, `onSelectLevel(index)`. |
 | `src/game/Game.jsx` | React component; mounts the engine for `level` and `onComplete` props. |
-| `src/game/engine.js` | `startGame(container, level, { onComplete? })` → disposer. Scene, control scheme, tilt vector, orthographic camera rig, slope and key forces, fixed-step loop (120 Hz), respawn, subtitle events. `onComplete()` fires once after scoring; without it the ball respawns. |
+| `src/game/props.js` | `createProps()` → `{ bodies, add({ x, z, hx, hz, ...data }), setBounds(width, depth), step(dt, ballState) }`. Rigid boxes in the ground plane: friction, box–box (separating axis) and ball–box impulses, edge confinement. |
+| `src/game/engine.js` | `startGame(container, level, { onComplete?, onStep?, onFrame? })` → disposer. `onStep(dt, ballState)` runs after each fixed step; `onFrame({ platform, toScreen(x, y, z) })` runs each frame after the camera is placed, `toScreen` giving container pixels. Scene, control scheme, tilt vector, orthographic camera rig, slope and key forces, fixed-step loop (120 Hz), respawn, subtitle events. `onComplete()` fires once after scoring; without it the ball respawns. |
 | `src/game/subtitles.js` | `createSubtitles(container, { onCue })` → `{ play(lines), update(dt), dispose() }`. |
 | `src/game/config.json` | Saved tuning parameters. |
 | `src/game/config.js` | Live `config` object, `saveConfig()`, `persistedConfig`. |

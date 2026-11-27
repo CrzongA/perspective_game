@@ -58,5 +58,12 @@
   "subtitles": {
     "fadeTime": 1,
     "gap": 0.4
+  },
+  "props": {
+    "density": 0.15,
+    "ballMass": 1,
+    "friction": 0.1,
+    "angularDrag": 2,
+    "restitution": 0.3
   }
 }

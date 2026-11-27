@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Game from './game/Game.jsx';
 import { config } from './game/config.js';
+import { createProps } from './game/props.js';
 
 /** Ending items in display order; `wait` is the pause (s) after an item has faded in before the next starts. */
 const items = [
@@ -28,11 +29,25 @@ const schedule = (delayMs, fadeMs) => {
   return { starts, done: starts[starts.length - 1] + fadeMs };
 };
 
+/** `text` as one inline-block span per non-space character, bound as `${name}-${index}`. */
+function Letters({ text, name, bind, style }) {
+  return [...text].map((ch, i) =>
+    ch === ' ' ? (
+      ' '
+    ) : (
+      <span key={i} ref={bind(`${name}-${i}`)} style={{ display: 'inline-block', ...style }}>
+        {ch}
+      </span>
+    ),
+  );
+}
+
 /** Borderless text button; text shadow on hover while enabled. */
-function TextButton({ children, disabled, onClick }) {
+function TextButton({ children, disabled, onClick, ref }) {
   const [hover, setHover] = useState(false);
   return (
     <button
+      ref={ref}
       type="button"
       disabled={disabled}
       onClick={onClick}
@@ -62,7 +77,9 @@ function TextButton({ children, disabled, onClick }) {
 /**
  * End screen over a white playground scene. Items fade in one by one over `subtitles.fadeTime`,
  * starting `delay` seconds after mount, and stay; once all are in, a ball appears in the lower-left quadrant
- * with key force control and parallax. `onReplay()` fires from the Replay button.
+ * with key force control and parallax, and every letter of the text lines and each button becomes a rigid prop
+ * (`createProps`) the ball can push.
+ * `onReplay()` fires from the Replay button.
  */
 export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel }) {
   const [shown, setShown] = useState(0);
@@ -86,10 +103,62 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
     [delayMs, fadeMs],
   );
 
+  const rootRef = useRef(null);
+  /** Prop elements, keyed by name. */
+  const els = useRef({});
+  const bind = (name) => (el) => {
+    els.current[name] = el;
+  };
+  const props = useRef(null);
+  props.current ??= createProps();
+  const viewRef = useRef(null);
+
+  /** Turns each prop element into a body at its current layout box, mapped onto the platform. */
+  const activate = useCallback(() => {
+    const view = viewRef.current;
+    const root = rootRef.current;
+    if (!view || !root || props.current.bodies.length > 0) return;
+    const box = root.getBoundingClientRect();
+    const { width, depth } = view.platform;
+    const kx = width / box.width;
+    const kz = depth / box.height;
+    for (const el of Object.values(els.current)) {
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const sx = r.left + r.width / 2 - box.left;
+      const sy = r.top + r.height / 2 - box.top;
+      props.current.add({
+        x: (sx - box.width / 2) * kx,
+        z: (sy - box.height / 2) * kz,
+        hx: (r.width / 2) * kx,
+        hz: (r.height / 2) * kz,
+        el,
+        sx,
+        sy,
+      });
+    }
+  }, []);
+
   useEffect(() => {
-    const timers = schedule(delayMs, fadeMs).starts.map((at, i) => setTimeout(() => setShown(i + 1), at));
+    const { starts, done } = schedule(delayMs, fadeMs);
+    const timers = starts.map((at, i) => setTimeout(() => setShown(i + 1), at));
+    timers.push(setTimeout(activate, done));
     return () => timers.forEach(clearTimeout);
-  }, [delayMs, fadeMs]);
+  }, [delayMs, fadeMs, activate]);
+
+  const onStep = useCallback((dt, ball) => {
+    if (props.current.bodies.length > 0) props.current.step(dt, ball);
+  }, []);
+
+  /** Places each prop element at its body's projected position and angle. */
+  const onFrame = useCallback((view) => {
+    viewRef.current = view;
+    props.current.setBounds(view.platform.width, view.platform.depth);
+    for (const b of props.current.bodies) {
+      const p = view.toScreen(b.x, 0, b.z);
+      b.el.style.transform = `translate(${p.x - b.sx}px, ${p.y - b.sy}px) rotate(${b.a}rad)`;
+    }
+  }, []);
 
   const isShown = (key) => shown > items.findIndex((item) => item.key === key);
   const fade = (key) => ({
@@ -98,9 +167,9 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
   });
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#fff' }}>
+    <div ref={rootRef} style={{ position: 'fixed', inset: 0, background: '#fff' }}>
       <div style={{ position: 'absolute', inset: 0 }}>
-        <Game level={level} levelIndex={levelIndex} onSelectLevel={onSelectLevel} />
+        <Game level={level} levelIndex={levelIndex} onSelectLevel={onSelectLevel} onStep={onStep} onFrame={onFrame} />
       </div>
       <div
         style={{
@@ -118,7 +187,9 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
           zIndex: 6,
         }}
       >
-        <div style={{ ...small, ...fade('thanks') }}>Thank you for playing</div>
+        <div style={{ ...small, ...fade('thanks') }}>
+          <Letters text="Thank you for playing" name="thanks" bind={bind} />
+        </div>
         <div
           style={{
             font: `400 clamp(40px, 9vw, 96px)/1.2 ${serif}`,
@@ -127,9 +198,11 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
             ...fade('title'),
           }}
         >
-          Perspective
+          <Letters text="Perspective" name="title" bind={bind} />
         </div>
-        <div style={{ ...small, ...fade('author') }}>A game by Leon Ng</div>
+        <div style={{ ...small, ...fade('author') }}>
+          <Letters text="A game by Leon Ng" name="author" bind={bind} />
+        </div>
         <div
           style={{
             display: 'flex',
@@ -139,8 +212,12 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
             ...fade('buttons'),
           }}
         >
-          <TextButton onClick={onReplay}>Replay</TextButton>
-          <TextButton disabled>Leaderboard</TextButton>
+          <TextButton ref={bind('replay')} onClick={onReplay}>
+            Replay
+          </TextButton>
+          <TextButton ref={bind('leaderboard')} disabled>
+            Leaderboard
+          </TextButton>
         </div>
         <div
           style={{
@@ -154,14 +231,14 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
             ...fade('credit'),
           }}
         >
-          Submission for{' '}
+          <Letters text="Submission for" name="credit" bind={bind} />{' '}
           <a
             href="https://online.hackpompey.co.uk"
             target="_blank"
             rel="noopener noreferrer"
             style={{ color: 'inherit' }}
           >
-            Hack Pompey Online 2026
+            <Letters text="Hack Pompey Online 2026" name="link" bind={bind} style={{ textDecoration: 'underline' }} />
           </a>
         </div>
       </div>
