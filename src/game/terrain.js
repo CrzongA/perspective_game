@@ -88,18 +88,25 @@ function buildPathGeometry(platform, { slabThickness, holeRadius }) {
   const v = new THREE.Vector3();
   const w = new THREE.Vector3();
 
-  /** Triangle with its face normal turned toward `up` (1: +y, -1: -y). */
+  /** Triangle wound counter-clockwise around its face normal, which points toward `up` (1: +y, -1: -y). */
   const tri = (a, b, c, up) => {
     v.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     w.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
     v.cross(w).normalize();
-    if (Math.sign(v.y) !== up) v.negate();
+    if (Math.sign(v.y) !== up) {
+      v.negate();
+      [b, c] = [c, b];
+    }
     positions.push(...a, ...b, ...c);
     for (let k = 0; k < 3; k++) normals.push(v.x, v.y, v.z);
   };
 
+  /** Side quad wound counter-clockwise around its outward normal (nx, 0, nz). */
   const wall = (a0, a1, b0, b1, nx, nz) => {
-    const verts = [a0, a1, b1, b0];
+    v.set(a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]);
+    w.set(b0[0] - a0[0], b0[1] - a0[1], b0[2] - a0[2]);
+    v.cross(w);
+    const verts = v.x * nx + v.z * nz >= 0 ? [a0, a1, b1, b0] : [a0, b0, b1, a1];
     for (const k of [0, 1, 2, 0, 2, 3]) {
       positions.push(...verts[k]);
       normals.push(nx, 0, nz);
