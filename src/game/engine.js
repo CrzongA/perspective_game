@@ -23,8 +23,8 @@ const DEFAULT_CONTROLS = { parallax: true, slope: true, keys: 'tilt' };
  * `onComplete()` is called once, `game.respawnDelay` after scoring; without it the ball respawns instead.
  * `levelIndex` and `onSelectLevel(index)` drive the debug panel's level selector.
  * `onStep(dt, ballState)` runs after each fixed physics step with the controlled ball's state (`pos`, `vel`).
- * `onFrame(view)` runs each frame after the camera is placed; `view` is { platform, toScreen(x, y, z) → { x, y } }
- * in container pixels.
+ * `onFrame(view)` runs each frame after the camera is placed; `view` is { platform, toScreen(x, y, z) → { x, y },
+ * reveal(name) }, with `toScreen` in container pixels and `reveal` starting to fade in 'ball' or 'hole'.
  */
 export function startGame(container, level, { onComplete, levelIndex, onSelectLevel, onStep, onFrame } = {}) {
   let aspect = container.clientWidth / container.clientHeight || 1;
@@ -110,6 +110,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
       createDotMaterial({ spacing: config.terrain.dotSpacing, radius: config.terrain.dotRadius, transparent: true }),
     ),
     plain: track(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true })),
+    white: track(new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true })),
   };
   const holeCover = new THREE.Mesh(holeFloorGeometry, holeCoverMaterials.dots);
   holeCover.receiveShadow = true;
@@ -275,9 +276,10 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
 
     const coverOpacity = 1 - revealOpacity('hole');
     holeCover.visible = Boolean(platform.hole) && coverOpacity > 0;
-    holeCover.material = holeCoverMaterials[T.texture] ?? holeCoverMaterials.dots;
+    holeCover.material = white ? holeCoverMaterials.white : (holeCoverMaterials[T.texture] ?? holeCoverMaterials.dots);
     holeCoverMaterials.dots.uniforms.uOpacity.value = coverOpacity;
     holeCoverMaterials.plain.opacity = coverOpacity;
+    holeCoverMaterials.white.opacity = coverOpacity;
     holeCover.scale.set(P.holeRadius, 1, P.holeRadius);
     holeCover.position.set(hole.x, 0, hole.z);
 
@@ -427,6 +429,9 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
       screenPoint.x = ((projected.x + 1) / 2) * container.clientWidth;
       screenPoint.y = ((1 - projected.y) / 2) * container.clientHeight;
       return screenPoint;
+    },
+    reveal(name) {
+      reveal[name].active = true;
     },
   };
 

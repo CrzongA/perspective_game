@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Game from './game/Game.jsx';
 import Ending from './Ending.jsx';
+import Results from './Results.jsx';
+import SpeedrunTimer from './SpeedrunTimer.jsx';
 import { levels } from './game/levels.js';
 import { config } from './game/config.js';
+
+/** Screen indices after the levels. */
+const ENDING = levels.length;
+const RESULTS = levels.length + 1;
 
 /** Index of the level given by `?level=N` (1-based), else 0. */
 const initialLevel = () => {
@@ -11,49 +17,91 @@ const initialLevel = () => {
 };
 
 /**
- * Level sequence, then the ending screen after the last level (index `levels.length`).
- * Level changes fade to white and back over `game.levelFadeTime` each way.
+ * Level sequence, then the ending screen (index `levels.length`), then the results page (`levels.length + 1`).
+ * Screen changes fade to white and back over `game.levelFadeTime` each way.
+ * A level's time runs from its mount to its scoring (`onComplete` time minus `game.respawnDelay`).
  */
 export default function App() {
   const [index, setIndex] = useState(initialLevel);
   const [whiteout, setWhiteout] = useState(false);
   const [fadeMs, setFadeMs] = useState(0);
+  /** Time per level in ms for the current run; unplayed levels are missing. */
+  const [times, setTimes] = useState([]);
+  const [speedrun, setSpeedrun] = useState(false);
   const timer = useRef(null);
+  /** `performance.now()` at the current level's mount, or null outside a running level. */
+  const levelStart = useRef(index < levels.length ? performance.now() : null);
+  const timesRef = useRef(times);
+  timesRef.current = times;
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const goTo = useCallback((next) => {
+  const goTo = useCallback((next, beforeSwitch) => {
     if (timer.current !== null) return;
     const ms = Math.max(0, config.game.levelFadeTime) * 1000;
+    levelStart.current = null;
     setFadeMs(ms);
     setWhiteout(true);
     timer.current = setTimeout(() => {
       timer.current = null;
+      beforeSwitch?.();
+      levelStart.current = next < levels.length ? performance.now() : null;
       setIndex(next);
       setWhiteout(false);
     }, ms);
   }, []);
 
-  const next = useCallback(() => goTo(index + 1), [goTo, index]);
+  const next = useCallback(() => {
+    if (levelStart.current !== null) {
+      const ms = Math.max(0, performance.now() - levelStart.current - config.game.respawnDelay * 1000);
+      const updated = [...timesRef.current];
+      updated[index] = ms;
+      timesRef.current = updated;
+      setTimes(updated);
+    }
+    goTo(index + 1);
+  }, [goTo, index]);
+
+  const showResults = useCallback(() => goTo(RESULTS), [goTo]);
+
+  /** Restarts at level 1 with cleared times; `speed` shows the speedrun timer. */
+  const restart = useCallback(
+    (speed) =>
+      goTo(0, () => {
+        setTimes([]);
+        setSpeedrun(speed);
+      }),
+    [goTo],
+  );
+
+  /** Completed level times plus the running level's elapsed time, in ms. */
+  const getElapsed = useCallback(() => {
+    const done = timesRef.current.reduce((sum, t) => sum + (t ?? 0), 0);
+    return done + (levelStart.current === null ? 0 : performance.now() - levelStart.current);
+  }, []);
+
+  let screen;
+  if (index < levels.length) {
+    screen = (
+      <Game key={index} level={levels[index]} levelIndex={index} onComplete={next} onSelectLevel={goTo} />
+    );
+  } else if (index === ENDING) {
+    screen = (
+      <Ending
+        delay={config.game.levelFadeTime}
+        onReplay={() => restart(false)}
+        onComplete={showResults}
+        levelIndex={index}
+        onSelectLevel={goTo}
+      />
+    );
+  } else {
+    screen = <Results times={times} onSpeedrun={() => restart(true)} onReplay={() => restart(false)} />;
+  }
 
   return (
     <>
-      {index < levels.length ? (
-        <Game
-          key={index}
-          level={levels[index]}
-          levelIndex={index}
-          onComplete={next}
-          onSelectLevel={goTo}
-        />
-      ) : (
-        <Ending
-          delay={config.game.levelFadeTime}
-          onReplay={() => goTo(0)}
-          levelIndex={index}
-          onSelectLevel={goTo}
-        />
-      )}
+      {screen}
       <div
         style={{
           position: 'fixed',
@@ -65,6 +113,7 @@ export default function App() {
           zIndex: 8,
         }}
       />
+      {speedrun && <SpeedrunTimer getElapsed={getElapsed} />}
     </>
   );
 }

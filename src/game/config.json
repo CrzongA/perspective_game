@@ -14,7 +14,7 @@
     "invertForce": false,
     "keyboardTilt": 0.6,
     "keyboardEase": 6,
-    "keyForce": 6
+    "keyForce": 10
   },
   "terrain": {
     "groundDepth": 8,
@@ -31,8 +31,8 @@
   },
   "head": {
     "gain": 2.1,
-    "neutralX": 0.5,
-    "neutralY": 0.45,
+    "neutralX": 0.5954695045948029,
+    "neutralY": 0.45375847816467285,
     "smoothing": 40,
     "invertX": false,
     "invertY": false

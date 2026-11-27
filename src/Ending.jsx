@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Game from './game/Game.jsx';
 import { config } from './game/config.js';
 import { createProps } from './game/props.js';
@@ -12,8 +12,8 @@ const items = [
   { key: 'buttons', wait: 0 },
 ];
 
-const serif = 'Georgia, "Times New Roman", serif';
-const small = {
+export const serif = 'Georgia, "Times New Roman", serif';
+export const small = {
   font: `italic 400 clamp(14px, 2.2vw, 22px)/1.4 ${serif}`,
   letterSpacing: '0.03em',
 };
@@ -43,7 +43,7 @@ function Letters({ text, name, bind, style }) {
 }
 
 /** Borderless text button; text shadow on hover while enabled. */
-function TextButton({ children, disabled, onClick, ref }) {
+export function TextButton({ children, disabled, onClick, ref }) {
   const [hover, setHover] = useState(false);
   return (
     <button
@@ -79,19 +79,35 @@ function TextButton({ children, disabled, onClick, ref }) {
  * starting `delay` seconds after mount, and stay; once all are in, a ball appears in the lower-left quadrant
  * with key force control and parallax, and every letter of the text lines and each button becomes a rigid prop
  * (`createProps`) the ball can push.
+ * A hidden hole lies under the title and is revealed once a title letter is knocked;
+ * `onComplete()` fires after the ball scores in it.
  * `onReplay()` fires from the Replay button.
  */
-export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel }) {
+export default function Ending({ delay = 0, onReplay, onComplete, levelIndex, onSelectLevel }) {
   const [shown, setShown] = useState(0);
   const fadeMs = Math.max(0, config.subtitles.fadeTime) * 1000;
   const delayMs = Math.max(0, delay) * 1000;
 
+  const rootRef = useRef(null);
+  const titleRef = useRef(null);
+  /** Title center as [u, v] fractions of the screen; the game mounts once it is measured. */
+  const [holeAt, setHoleAt] = useState(null);
+
+  useLayoutEffect(() => {
+    const box = rootRef.current.getBoundingClientRect();
+    const r = titleRef.current.getBoundingClientRect();
+    setHoleAt([
+      (r.left + r.width / 2 - box.left) / box.width,
+      (r.top + r.height / 2 - box.top) / box.height,
+    ]);
+  }, []);
+
   const level = useMemo(
     () => ({
-      platform: { type: 'viewport', height: 14, start: [0.25, 0.75] },
+      platform: { type: 'viewport', height: 14, start: [0.25, 0.75], hole: holeAt },
       backdrop: 'white',
       controls: { parallax: false, slope: false, keys: 'none' },
-      hidden: ['ball'],
+      hidden: ['ball', 'hole'],
       cues: [
         {
           at: schedule(delayMs, fadeMs).done / 1000,
@@ -100,10 +116,9 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
         },
       ],
     }),
-    [delayMs, fadeMs],
+    [delayMs, fadeMs, holeAt],
   );
 
-  const rootRef = useRef(null);
   /** Prop elements, keyed by name. */
   const els = useRef({});
   const bind = (name) => (el) => {
@@ -122,7 +137,7 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
     const { width, depth } = view.platform;
     const kx = width / box.width;
     const kz = depth / box.height;
-    for (const el of Object.values(els.current)) {
+    for (const [name, el] of Object.entries(els.current)) {
       if (!el) continue;
       const r = el.getBoundingClientRect();
       const sx = r.left + r.width / 2 - box.left;
@@ -133,6 +148,7 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
         hx: (r.width / 2) * kx,
         hz: (r.height / 2) * kz,
         el,
+        name,
         sx,
         sy,
       });
@@ -150,10 +166,16 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
     if (props.current.bodies.length > 0) props.current.step(dt, ball);
   }, []);
 
-  /** Places each prop element at its body's projected position and angle. */
+  const holeRevealed = useRef(false);
+
+  /** Places each prop element at its body's projected position and angle; reveals the hole once a title letter moves. */
   const onFrame = useCallback((view) => {
     viewRef.current = view;
     props.current.setBounds(view.platform.width, view.platform.depth);
+    if (!holeRevealed.current && props.current.bodies.some((b) => b.name.startsWith('title-') && (b.vx || b.vz || b.w))) {
+      holeRevealed.current = true;
+      view.reveal('hole');
+    }
     for (const b of props.current.bodies) {
       const p = view.toScreen(b.x, 0, b.z);
       b.el.style.transform = `translate(${p.x - b.sx}px, ${p.y - b.sy}px) rotate(${b.a}rad)`;
@@ -169,7 +191,16 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
   return (
     <div ref={rootRef} style={{ position: 'fixed', inset: 0, background: '#fff' }}>
       <div style={{ position: 'absolute', inset: 0 }}>
-        <Game level={level} levelIndex={levelIndex} onSelectLevel={onSelectLevel} onStep={onStep} onFrame={onFrame} />
+        {holeAt && (
+          <Game
+            level={level}
+            onComplete={onComplete}
+            levelIndex={levelIndex}
+            onSelectLevel={onSelectLevel}
+            onStep={onStep}
+            onFrame={onFrame}
+          />
+        )}
       </div>
       <div
         style={{
@@ -191,6 +222,7 @@ export default function Ending({ delay = 0, onReplay, levelIndex, onSelectLevel 
           <Letters text="Thank you for playing" name="thanks" bind={bind} />
         </div>
         <div
+          ref={titleRef}
           style={{
             font: `400 clamp(40px, 9vw, 96px)/1.2 ${serif}`,
             letterSpacing: '0.08em',

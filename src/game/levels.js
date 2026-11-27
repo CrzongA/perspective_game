@@ -4,6 +4,7 @@ const DIRECT = { parallax: false, slope: false, keys: 'force' };
 /** Levels in play order. */
 export const levels = [
   {
+    name: 'Level 1',
     platform: { type: 'viewport', height: 14, start: [0.5, 0.75], hole: [0.5, 0.25] },
     controls: DIRECT,
     hidden: ['ball', 'hole'],
@@ -15,6 +16,7 @@ export const levels = [
     },
   },
   {
+    name: 'Level 2',
     platform: { type: 'ring', radius: 6, start: 180, hole: 0 },
     controls: DIRECT,
     subtitles: {
@@ -29,10 +31,12 @@ export const levels = [
     },
   },
   {
+    name: 'Level 3',
     platform: { type: 'figure8', size: 8, clearance: 0.4, flat: 0.35, thickness: 0.6 },
     controls: { parallax: true, slope: false, keys: 'force' },
   },
   {
+    name: 'Level 4',
     /**
      * Grid layout legend:
      *   #  empty space
