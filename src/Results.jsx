@@ -4,9 +4,9 @@ import { formatTime } from './time.js';
 
 /**
  * Results page: total time and per-level times (`times[i]` in ms, missing for unplayed levels),
- * with Speedrun! and Replay buttons at the bottom.
+ * with Speedrun! and Replay buttons at the bottom and a Return button (`onReturn`) at the top left.
  */
-export default function Results({ times, onSpeedrun, onReplay }) {
+export default function Results({ times, onSpeedrun, onReplay, onReturn }) {
   const total = times.reduce((sum, t) => sum + (t ?? 0), 0);
   return (
     <div
@@ -24,6 +24,15 @@ export default function Results({ times, onSpeedrun, onReplay }) {
         userSelect: 'none',
       }}
     >
+      <div
+        style={{
+          position: 'absolute',
+          top: 'max(12px, env(safe-area-inset-top))',
+          left: 16,
+        }}
+      >
+        <TextButton onClick={onReturn}>Return</TextButton>
+      </div>
       <div style={{ font: `400 clamp(24px, 4.5vw, 48px)/1.3 ${serif}`, letterSpacing: '0.03em' }}>
         Total Time Used: <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatTime(total)}</span>
       </div>

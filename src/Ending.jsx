@@ -18,6 +18,35 @@ export const small = {
   letterSpacing: '0.03em',
 };
 
+/** Platform height (world units) of the ending's viewport platform. */
+const PLATFORM_HEIGHT = 14;
+/** Box over the hidden hole: half width, height (world units) and the color of its +x face. */
+const BLOCK = { half: 1, height: 1.5, shade: '#c4c4c4' };
+/** Ball start as [u, v] fractions of the screen. */
+const BALL_START = [0.25, 0.75];
+/** Gap (px) kept between the box and any text, button or screen edge. */
+const CLEAR_PX = 24;
+/** Bottom band (px) kept clear for the idle hint. */
+const HINT_PX = 72;
+
+/**
+ * Random [u, v] screen fraction for the box center, `size` px wide, whose box (plus `CLEAR_PX`) misses every rect
+ * in `avoid` and the ball start. Falls back to the lower-right corner.
+ */
+const pickHoleSpot = (width, height, size, avoid) => {
+  const pad = size / 2 + CLEAR_PX;
+  const ballX = BALL_START[0] * width;
+  const ballY = BALL_START[1] * height;
+  for (let i = 0; i < 500; i++) {
+    const x = pad + Math.random() * Math.max(0, width - 2 * pad);
+    const y = pad + Math.random() * Math.max(0, height - HINT_PX - 2 * pad);
+    if (Math.hypot(x - ballX, y - ballY) < 2 * pad) continue;
+    const hit = avoid.some((r) => x + pad > r.left && x - pad < r.right && y + pad > r.top && y - pad < r.bottom);
+    if (!hit) return [x / width, y / height];
+  }
+  return [(width - pad) / width, (height - HINT_PX - pad) / height];
+};
+
 /** Underlined upright letters for titles inside the italic credit line. */
 const musicLink = { textDecoration: 'underline', fontStyle: 'normal' };
 
@@ -82,7 +111,8 @@ export function TextButton({ children, disabled, onClick, ref }) {
  * starting `delay` seconds after mount, and stay; once all are in, a ball appears in the lower-left quadrant
  * with key force control and parallax, and every letter of the text lines and each button becomes a rigid prop
  * (`createProps`) the ball can push.
- * A hidden hole lies under the title and is revealed once a title letter is knocked;
+ * A hidden hole lies at a random spot clear of text and buttons under a white box (`BLOCK`) whose only visible face
+ * is its shaded right side; the ball can push the box, and the hole is revealed once the box moves;
  * `onComplete()` fires after the ball scores in it.
  * `onReplay()` fires from the Replay button.
  */
@@ -92,23 +122,31 @@ export default function Ending({ delay = 0, onReplay, onComplete, levelIndex, on
   const delayMs = Math.max(0, delay) * 1000;
 
   const rootRef = useRef(null);
-  const titleRef = useRef(null);
-  /** Title center as [u, v] fractions of the screen; the game mounts once it is measured. */
+  /** Prop elements, keyed by name. */
+  const els = useRef({});
+  const bind = (name) => (el) => {
+    els.current[name] = el;
+  };
+  /** Hole center as [u, v] fractions of the screen; the game mounts once it is placed. */
   const [holeAt, setHoleAt] = useState(null);
 
   useLayoutEffect(() => {
     const box = rootRef.current.getBoundingClientRect();
-    const r = titleRef.current.getBoundingClientRect();
-    setHoleAt([
-      (r.left + r.width / 2 - box.left) / box.width,
-      (r.top + r.height / 2 - box.top) / box.height,
-    ]);
+    const avoid = Object.values(els.current)
+      .filter(Boolean)
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left - box.left, right: r.right - box.left, top: r.top - box.top, bottom: r.bottom - box.top };
+      });
+    const size = ((2 * BLOCK.half) / PLATFORM_HEIGHT) * box.height;
+    setHoleAt(pickHoleSpot(box.width, box.height, size, avoid));
   }, []);
 
   const level = useMemo(
     () => ({
-      platform: { type: 'viewport', height: 14, start: [0.25, 0.75], hole: holeAt },
+      platform: { type: 'viewport', height: PLATFORM_HEIGHT, start: BALL_START, hole: holeAt },
       backdrop: 'white',
+      block: BLOCK,
       controls: { parallax: false, slope: false, keys: 'none' },
       hidden: ['ball', 'hole'],
       cues: [
@@ -122,11 +160,6 @@ export default function Ending({ delay = 0, onReplay, onComplete, levelIndex, on
     [delayMs, fadeMs, holeAt],
   );
 
-  /** Prop elements, keyed by name. */
-  const els = useRef({});
-  const bind = (name) => (el) => {
-    els.current[name] = el;
-  };
   const props = useRef(null);
   props.current ??= createProps();
   const viewRef = useRef(null);
@@ -156,6 +189,8 @@ export default function Ending({ delay = 0, onReplay, onComplete, levelIndex, on
         sy,
       });
     }
+    const { hole } = view.platform;
+    props.current.add({ x: hole.x, z: hole.z, hx: BLOCK.half, hz: BLOCK.half, name: 'block' });
   }, []);
 
   useEffect(() => {
@@ -171,15 +206,19 @@ export default function Ending({ delay = 0, onReplay, onComplete, levelIndex, on
 
   const holeRevealed = useRef(false);
 
-  /** Places each prop element at its body's projected position and angle; reveals the hole once a title letter moves. */
+  /** Places each prop element at its body's projected position and angle and the box at its body; reveals the hole once the box moves. */
   const onFrame = useCallback((view) => {
     viewRef.current = view;
     props.current.setBounds(view.platform.width, view.platform.depth);
-    if (!holeRevealed.current && props.current.bodies.some((b) => b.name.startsWith('title-') && (b.vx || b.vz || b.w))) {
-      holeRevealed.current = true;
-      view.reveal('hole');
-    }
     for (const b of props.current.bodies) {
+      if (b.name === 'block') {
+        view.placeBlock(b.x, b.z, b.a);
+        if (!holeRevealed.current && (b.vx || b.vz || b.w)) {
+          holeRevealed.current = true;
+          view.reveal('hole');
+        }
+        continue;
+      }
       const p = view.toScreen(b.x, 0, b.z);
       b.el.style.transform = `translate(${p.x - b.sx}px, ${p.y - b.sy}px) rotate(${b.a}rad)`;
     }
@@ -225,7 +264,6 @@ export default function Ending({ delay = 0, onReplay, onComplete, levelIndex, on
           <Letters text="Thank you for playing" name="thanks" bind={bind} />
         </div>
         <div
-          ref={titleRef}
           style={{
             font: `400 clamp(40px, 9vw, 96px)/1.2 ${serif}`,
             letterSpacing: '0.08em',

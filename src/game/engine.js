@@ -26,7 +26,8 @@ const DEFAULT_CONTROLS = { parallax: true, slope: true, keys: 'tilt' };
  * `levelIndex` and `onSelectLevel(index)` drive the debug panel's level selector.
  * `onStep(dt, ballState)` runs after each fixed physics step with the controlled ball's state (`pos`, `vel`).
  * `onFrame(view)` runs each frame after the camera is placed; `view` is { platform, toScreen(x, y, z) → { x, y },
- * reveal(name) }, with `toScreen` in container pixels and `reveal` starting to fade in 'ball' or 'hole'.
+ * reveal(name), placeBlock(x, z, a) }, with `toScreen` in container pixels, `reveal` starting to fade in 'ball' or
+ * 'hole', and `placeBlock` setting the level block's center and angle (radians, +x toward +z).
  */
 export function startGame(container, level, { onComplete, levelIndex, onSelectLevel, onStep, onFrame } = {}) {
   let aspect = container.clientWidth / container.clientHeight || 1;
@@ -118,6 +119,19 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
   holeCover.receiveShadow = true;
   scene.add(holeCover);
   addShadowOverlay(holeCover);
+
+  // Block: unlit white box with a shaded +x face, centered on the hole until `view.placeBlock` is called.
+  let block = null;
+  let blockPose = null;
+  if (level.block) {
+    const { half, height, shade } = level.block;
+    const face = track(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const shaded = track(new THREE.MeshBasicMaterial({ color: shade }));
+    block = new THREE.Mesh(track(new THREE.BoxGeometry(2 * half, height, 2 * half)), [
+      shaded, face, face, face, face, face,
+    ]);
+    scene.add(block);
+  }
 
   const ballGeometry = track(new THREE.SphereGeometry(1, 48, 32));
   const ballMaterial = track(new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true }));
@@ -285,6 +299,12 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     holeCover.scale.set(P.holeRadius, 1, P.holeRadius);
     holeCover.position.set(hole.x, 0, hole.z);
 
+    if (block) {
+      const pose = blockPose ?? { x: hole.x, z: hole.z, a: 0 };
+      block.position.set(pose.x, level.block.height / 2, pose.z);
+      block.rotation.y = -pose.a;
+    }
+
     const ballOpacity = revealOpacity('ball');
     ballMaterial.opacity = ballOpacity;
     ballDepthMaterial.opacity = ballOpacity;
@@ -449,6 +469,9 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     },
     reveal(name) {
       reveal[name].active = true;
+    },
+    placeBlock(x, z, a) {
+      blockPose = { x, z, a };
     },
   };
 

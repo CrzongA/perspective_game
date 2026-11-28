@@ -82,6 +82,7 @@ export default function App() {
   }, [goTo, index]);
 
   const showResults = useCallback(() => goTo(RESULTS), [goTo]);
+  const showEnding = useCallback(() => goTo(ENDING), [goTo]);
   const startFirstLevel = useCallback(() => goTo(0), [goTo]);
 
   /** Restarts at level 1 with cleared times; `speed` shows the speedrun timer. */
@@ -118,7 +119,14 @@ export default function App() {
       />
     );
   } else {
-    screen = <Results times={times} onSpeedrun={() => restart(true)} onReplay={() => restart(false)} />;
+    screen = (
+      <Results
+        times={times}
+        onSpeedrun={() => restart(true)}
+        onReplay={() => restart(false)}
+        onReturn={showEnding}
+      />
+    );
   }
 
   return (

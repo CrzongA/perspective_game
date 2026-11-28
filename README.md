@@ -47,10 +47,11 @@ The ending screen is black text over a white scene (`backdrop: 'white'`): a `vie
 
 Buttons are borderless text with a text shadow on hover. Replay fades to white and restarts at level 1; Leaderboard is disabled. Once the buttons have faded in, a ball fades in at ¼ width, ¾ height; WASD / arrow keys push it (`keys: 'force'`) and head tracking tilts the view (`parallax`) without moving it. At the same moment every letter of the text lines (spaces excluded) and each button becomes a flat rigid prop on the platform, with the size of its layout box: the ball pushes and spins props, props push each other and bounce off the screen edges, and they slide to rest under friction (`props` parameters). Moved buttons stay clickable. Props shift with the view tilt like the platform.
 
-A hidden hole lies under the center of "Perspective"; its white cover fades out over `game.revealTime` once any title letter starts moving. Scoring in it fades to the results page:
+A hidden hole lies at a random spot chosen at mount: the 2 × 2 unit box over it, plus a 24 px gap, overlaps no text line letter, button or screen edge, stays out of the bottom 72 px, and keeps clear of the ball start. The hole is covered by a white box (1.5 units tall) whose +x face is shaded `#c4c4c4` and whose other faces are unlit white; it casts no shadow, so it shows only when the view tilts right. The box is a rigid prop the ball can push. The hole's white cover fades out over `game.revealTime` once the box starts moving. Scoring in it fades to the results page:
 
 - "Total Time Used: mm:ss:mmm", the sum of the level times.
 - One smaller row per level, `<name>: <time>`; levels not played in the current run show `—`.
+- Button "Return" in the top-left corner, fading back to the ending screen.
 - Buttons "Speedrun!" and "Replay" at the bottom. Both clear the times and restart at level 1; Speedrun! also shows a running total timer (`mm:ss:mmm`, in the page serif) in the top-right corner, which Replay hides.
 
 A level's time runs from its switch-in (the start of the fade back from white) until its ball touches the hole floor; the fade to white after scoring is not counted. A run's times reset on Replay and Speedrun!.
@@ -166,12 +167,12 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | `src/App.jsx` | Intro, level sequence, ending, results; white fade between screens; level times and speedrun mode; `?level=N` start. |
 | `src/Intro.jsx` | Intro screen; props `delay` (s before the 2 s hold starts), `onComplete()` (fires after the hold). |
 | `src/Ending.jsx` | Ending screen; props `delay` (s before the first item fades in), `onReplay()`, `onComplete()` (ball scored in the hidden hole), `levelIndex`, `onSelectLevel(index)`. Exports `TextButton`, `serif`, `small`. |
-| `src/Results.jsx` | Results page; props `times` (ms per level index), `onSpeedrun()`, `onReplay()`. |
+| `src/Results.jsx` | Results page; props `times` (ms per level index), `onSpeedrun()`, `onReplay()`, `onReturn()`. |
 | `src/SpeedrunTimer.jsx` | Top-right timer; prop `getElapsed()` → ms. |
 | `src/time.js` | `formatTime(ms)` → `mm:ss:mmm`. |
 | `src/game/Game.jsx` | React component; mounts the engine for `level` and `onComplete` props. |
 | `src/game/props.js` | `createProps()` → `{ bodies, add({ x, z, hx, hz, ...data }), setBounds(width, depth), step(dt, ballState) }`. Rigid boxes in the ground plane: friction, box–box (separating axis) and ball–box impulses, edge confinement. |
-| `src/game/engine.js` | `startGame(container, level, { onComplete?, onStep?, onFrame? })` → disposer. `onStep(dt, ballState)` runs after each fixed step; `onFrame({ platform, toScreen(x, y, z), reveal(name) })` runs each frame after the camera is placed, `toScreen` giving container pixels and `reveal` fading in `'ball'` or `'hole'`. Scene, control scheme, tilt vector, orthographic camera rig, slope and key forces, fixed-step loop (120 Hz), respawn, subtitle events. `onComplete()` fires once after scoring; without it the ball respawns. |
+| `src/game/engine.js` | `startGame(container, level, { onComplete?, onStep?, onFrame? })` → disposer. `onStep(dt, ballState)` runs after each fixed step; `onFrame({ platform, toScreen(x, y, z), reveal(name), placeBlock(x, z, a) })` runs each frame after the camera is placed, `toScreen` giving container pixels, `reveal` fading in `'ball'` or `'hole'` and `placeBlock` setting the block's center and angle. Scene, control scheme, tilt vector, orthographic camera rig, slope and key forces, fixed-step loop (120 Hz), respawn, subtitle events. `onComplete()` fires once after scoring; without it the ball respawns. |
 | `src/game/subtitles.js` | `createSubtitles(container, { onCue })` → `{ play(lines), update(dt), dispose() }`. |
 | `src/game/music.js` | `playMusic(src)` loops `src` as the background music; calls after the first have no effect. |
 | `src/game/config.json` | Saved tuning parameters. |
@@ -199,6 +200,8 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 ```
 
 `backdrop: 'white'` (optional) renders a white background and an unlit white platform that receives shadows through the shadow-only overlay, with no ground plane.
+
+`block` (optional) `{ half, height, shade }` adds an unlit white box, `2 · half` wide and deep and `height` tall, standing on the platform with its +x face colored `shade`. It casts no shadow and has no physics of its own; it sits on the hole until `view.placeBlock` moves it.
 
 `cues` (optional) lists cues `{ at, controls?, reveal?, music? }` fired `at` seconds after the level starts.
 
