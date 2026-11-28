@@ -15,7 +15,7 @@
     "keyboardTilt": 0.6,
     "keyboardEase": 6,
     "keyForce": 10,
-    "joystickRadius": 60
+    "joystickRadius": 120
   },
   "terrain": {
     "groundDepth": 8,
