@@ -36,6 +36,10 @@ export const levels = [
     name: 'Level 3',
     platform: { type: 'figure8', size: 8, clearance: 0.4, flat: 0.35, thickness: 0.6 },
     controls: { parallax: true, slope: false, keys: 'force' },
+    subtitles: {
+      start: [{ text: 'It goes fast, it goes slow.', duration: 3 }],
+      firstFall: [{ text: 'You just have to keep it under control.', duration: 3 }],
+    },
   },
   {
     name: 'Level 4',
@@ -59,7 +63,14 @@ export const levels = [
         '###########',
       ],
     },
-    controls: { parallax: true, slope: true, keys: 'tilt' },
+    controls: { parallax: true, slope: true, keys: 'none' },
+    subtitles: {
+      start: [
+        { text: 'What if you are no longer in control?', duration: 3, wait: 2 },
+        { text: 'You are always in control.', duration: 3 },
+        { text: 'Steady as it goes.', duration: 2 },
+      ],
+    },
   },
 ];
 
