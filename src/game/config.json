@@ -14,7 +14,8 @@
     "invertForce": false,
     "keyboardTilt": 0.6,
     "keyboardEase": 6,
-    "keyForce": 10
+    "keyForce": 10,
+    "joystickRadius": 60
   },
   "terrain": {
     "groundDepth": 8,

@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { buildPlatform } from './levels.js';
 import { buildPlatformGeometry, buildGroundGeometry, createDotMaterial } from './terrain.js';
 import { createBall } from './physics.js';
-import { createInput, createKeyboardSource } from './input.js';
+import { createInput, createKeyboardSource, createTouchJoystickSource, isTouchDevice } from './input.js';
 import { createIdleHint } from './idleHint.js';
 import { createHeadTracker } from './headTracker.js';
 import { createDebugGui } from './debugGui.js';
@@ -305,7 +305,19 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     sun.intensity = L.sun;
   };
 
-  const input = createInput([createKeyboardSource()]);
+  const touch = isTouchDevice();
+  const input = createInput([
+    createKeyboardSource(),
+    ...(touch
+      ? [
+          createTouchJoystickSource(
+            container,
+            () => config.control.joystickRadius,
+            () => controls.keys !== 'none',
+          ),
+        ]
+      : []),
+  ]);
 
   /** Head tracker; created once `controls.parallax` is first enabled. */
   let head = null;
@@ -326,7 +338,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
   const subtitles = createSubtitles(container, { onCue });
   subtitles.play(level.subtitles?.start);
 
-  const idleHint = createIdleHint(container);
+  const idleHint = createIdleHint(container, touch ? 'Drag anywhere to move the ball' : undefined);
 
   /** Level `cues` not yet fired, each fired `at` seconds after the level starts. */
   const timedCues = [...(level.cues ?? [])].sort((a, b) => a.at - b.at);

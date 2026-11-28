@@ -19,6 +19,7 @@ const RANGES = {
     keyboardTilt: [0, 1, 0.01],
     keyboardEase: [0.5, 30, 0.5],
     keyForce: [0, 40, 0.5],
+    joystickRadius: [10, 200, 1],
   },
   terrain: {
     groundDepth: [0.5, 20, 0.25],

@@ -45,6 +45,83 @@ export function createKeyboardSource(target = window) {
   };
 }
 
+/** True on touch-first devices (no hover, coarse pointer). */
+export const isTouchDevice = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
+
+/**
+ * Hidden touch joystick: a touch anywhere on `target` sets the origin; the drag offset divided by
+ * `radius()` (CSS px, clamped to length 1) is the control vector. Touches are ignored while `enabled()` is false.
+ */
+export function createTouchJoystickSource(target, radius, enabled = () => true) {
+  let id = null;
+  let ox = 0;
+  let oy = 0;
+  let dx = 0;
+  let dy = 0;
+
+  const onDown = (e) => {
+    if (id !== null || e.pointerType === 'mouse' || !enabled()) return;
+    id = e.pointerId;
+    ox = e.clientX;
+    oy = e.clientY;
+    dx = 0;
+    dy = 0;
+    target.setPointerCapture?.(id);
+    e.preventDefault();
+  };
+  const onMove = (e) => {
+    if (e.pointerId !== id) return;
+    dx = e.clientX - ox;
+    dy = e.clientY - oy;
+    e.preventDefault();
+  };
+  const onUp = (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    dx = 0;
+    dy = 0;
+  };
+  const onBlur = () => {
+    id = null;
+    dx = 0;
+    dy = 0;
+  };
+
+  target.addEventListener('pointerdown', onDown);
+  target.addEventListener('pointermove', onMove);
+  target.addEventListener('pointerup', onUp);
+  target.addEventListener('pointercancel', onUp);
+  window.addEventListener('blur', onBlur);
+
+  return {
+    read(out) {
+      if (id === null) return;
+      if (!enabled()) {
+        id = null;
+        return;
+      }
+      const r = Math.max(radius(), 1);
+      let x = dx / r;
+      let z = dy / r;
+      const len = Math.hypot(x, z);
+      if (len > 1) {
+        x /= len;
+        z /= len;
+      }
+      out.x += x;
+      out.z += z;
+    },
+    dispose() {
+      target.removeEventListener('pointerdown', onDown);
+      target.removeEventListener('pointermove', onMove);
+      target.removeEventListener('pointerup', onUp);
+      target.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onBlur);
+    },
+  };
+}
+
 /**
  * Combines input sources into one horizontal control vector with length <= 1.
  * Each source implements `read(out)` and `dispose()`; x is screen-right, z is screen-down.

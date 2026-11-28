@@ -80,6 +80,8 @@ A level's `controls` sets the control scheme; subtitle cues can change it mid-le
 | | `'force'` | WASD / arrow keys accelerate the ball directly at `control.keyForce` in the key's screen direction. |
 | | `'none'` | Keys have no effect. |
 
+On touch devices (`(hover: none) and (pointer: coarse)`), a hidden joystick feeds the same input as the keys: touching anywhere on the game sets its origin and the drag offset, scaled by `control.joystickRadius` and clamped to length 1, is the input vector. The joystick ignores touches while `keys` is `'none'` (level 4). The idle hint reads "Drag anywhere to move the ball".
+
 The tilt vector (unit disc) is the head offset (while `parallax` is on) plus the keyboard tilt (with `keys: 'tilt'`). Omitted keys default to `{ parallax: true, slope: true, keys: 'tilt' }`.
 
 The camera looks straight down through an oblique (sheared) orthographic projection: the anchor plane stays fixed on screen and other depths shift by up to `tan(camera.maxTiltDeg)` per unit of height above it, per axis. With `slope`, the ball, while on the platform, accelerates at `gravity · sin(tilt angle − deadZone) · tiltForce` away from the camera's horizontal offset (toward it with `control.invertForce`), as if the world were tilted so the camera looks straight down.
@@ -123,6 +125,7 @@ Dev-server endpoint: `POST /__perspective/config` with a JSON object body → `2
 | | `keyboardTilt` | Tilt added by a held key, as a fraction of full tilt. |
 | | `keyboardEase` | Easing rate of the keyboard tilt (1/s). |
 | | `keyForce` | Ball acceleration from a held key with `keys: 'force'` (units/s²). |
+| | `joystickRadius` | Touch joystick drag distance (CSS px) for full input. |
 | terrain | `groundDepth` | Distance from the platform top down to the ground plane. |
 | | `slabThickness` | Platform thickness. |
 | | `texture` | `dots`: unlit world-space dot grid. `plain`: solid `plainColor` with Lambert shading from the ambient and sun lights. |
