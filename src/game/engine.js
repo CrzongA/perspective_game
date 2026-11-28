@@ -4,6 +4,7 @@ import { buildPlatform } from './levels.js';
 import { buildPlatformGeometry, buildGroundGeometry, createDotMaterial } from './terrain.js';
 import { createBall } from './physics.js';
 import { createInput, createKeyboardSource } from './input.js';
+import { createIdleHint } from './idleHint.js';
 import { createHeadTracker } from './headTracker.js';
 import { createDebugGui } from './debugGui.js';
 import { createSubtitles } from './subtitles.js';
@@ -325,6 +326,8 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
   const subtitles = createSubtitles(container, { onCue });
   subtitles.play(level.subtitles?.start);
 
+  const idleHint = createIdleHint(container);
+
   /** Level `cues` not yet fired, each fired `at` seconds after the level starts. */
   const timedCues = [...(level.cues ?? [])].sort((a, b) => a.at - b.at);
   let elapsed = 0;
@@ -453,6 +456,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     updateTimedCues(dt);
     updateReveal(dt);
     const keys = input.sample();
+    idleHint.update(dt, controls.keys !== 'none' && !completed && keys.x === 0 && keys.z === 0);
     updateTilt(dt, keys);
     updateAccel(keys);
 
@@ -500,6 +504,7 @@ export function startGame(container, level, { onComplete, levelIndex, onSelectLe
     input.dispose();
     head?.dispose();
     subtitles.dispose();
+    idleHint.dispose();
     platformMesh.geometry.dispose();
     ground.geometry.dispose();
     disposables.forEach((d) => d.dispose());

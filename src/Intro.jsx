@@ -24,11 +24,11 @@ export default function Intro({ delay = 0, onComplete }) {
         padding: '0 16px',
         textAlign: 'center',
         userSelect: 'none',
-        font: `400 clamp(24px, 4.5vw, 48px)/1.3 ${serif}`,
+        font: `400 clamp(20px, 3.6vw, 38px)/1.3 ${serif}`,
         letterSpacing: '0.03em',
       }}
     >
-      This game requires your front camera.
+      Use front camera and headphones for best experience.
     </div>
   );
 }

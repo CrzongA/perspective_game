@@ -31,7 +31,7 @@ Head tracking loads the MediaPipe BlazeFace model from `storage.googleapis.com` 
 
 ## Levels
 
-On page load, an intro screen shows "This game requires your front camera." in black, centered on white. It fades in from white over `game.levelFadeTime`, stays 2 s, then changes to level 1 with the level fade. It is not shown again on Replay or Speedrun!, or when the page is loaded with `?level=N` for N ≥ 2.
+On page load, an intro screen shows "Use front camera and headphones for best experience." in black, centered on white. It fades in from white over `game.levelFadeTime`, stays 2 s, then changes to level 1 with the level fade. It is not shown again on Replay or Speedrun!, or when the page is loaded with `?level=N` for N ≥ 2.
 
 Levels play in order; scoring advances to the next level `game.respawnDelay` seconds after the ball touches the hole floor; scoring the last level advances to the ending screen. `?level=N` (1-based) starts at level N. Each level change (including the debug panel's level selector) fades the screen to white over `game.levelFadeTime`, switches level, then fades back in over the same time.
 
