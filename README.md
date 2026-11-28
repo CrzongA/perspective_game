@@ -42,7 +42,7 @@ The ending screen is black text over a white scene (`backdrop: 'white'`): a `vie
 | "Thank you for playing" | Small, above the title | 1 s |
 | "Perspective" | Title, centered | 2 s |
 | "A game by Leon Ng" | Small, below the title | 1 s |
-| "Submission for Hack Pompey Online 2026" (links to `https://online.hackpompey.co.uk`) | Small, bottom of the screen | 0 s |
+| "🎵 _Wading_ by Vincent Rubinetti, _The music of 3Blue1Brown_" (links to `https://vincerubinetti.bandcamp.com/album/the-music-of-3blue1brown`) above "Submission for Hack Pompey Online 2026" (links to `https://online.hackpompey.co.uk`) | Small, bottom of the screen | 0 s |
 | Buttons "Replay", "Leaderboard" | Between "A game by Leon Ng" and the bottom line | — |
 
 Buttons are borderless text with a text shadow on hover. Replay fades to white and restarts at level 1; Leaderboard is disabled. Once the buttons have faded in, a ball fades in at ¼ width, ¾ height; WASD / arrow keys push it (`keys: 'force'`) and head tracking tilts the view (`parallax`) without moving it. At the same moment every letter of the text lines (spaces excluded) and each button becomes a flat rigid prop on the platform, with the size of its layout box: the ball pushes and spins props, props push each other and bounce off the screen edges, and they slide to rest under friction (`props` parameters). Moved buttons stay clickable. Props shift with the view tilt like the platform.

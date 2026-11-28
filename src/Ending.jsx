@@ -18,6 +18,9 @@ export const small = {
   letterSpacing: '0.03em',
 };
 
+/** Underlined upright letters for titles inside the italic credit line. */
+const musicLink = { textDecoration: 'underline', fontStyle: 'normal' };
+
 /** Start time (ms) of each item for a first item at `delayMs`, plus the time all items have faded in. */
 const schedule = (delayMs, fadeMs) => {
   const starts = [];
@@ -263,6 +266,19 @@ export default function Ending({ delay = 0, onReplay, onComplete, levelIndex, on
             ...fade('credit'),
           }}
         >
+          <div style={{ marginBottom: '0.4em' }}>
+            <Letters text="🎵" name="musicIcon" bind={bind} />{' '}
+            <a
+              href="https://vincerubinetti.bandcamp.com/album/the-music-of-3blue1brown"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'inherit' }}
+            >
+              <Letters text="Wading" name="track" bind={bind} style={musicLink} />{' '}
+              <Letters text="by Vincent Rubinetti," name="artist" bind={bind} style={{ textDecoration: 'underline' }} />{' '}
+              <Letters text="The music of 3Blue1Brown" name="album" bind={bind} style={musicLink} />
+            </a>
+          </div>
           <Letters text="Submission for" name="credit" bind={bind} />{' '}
           <a
             href="https://online.hackpompey.co.uk"
